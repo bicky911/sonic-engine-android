@@ -71,7 +71,7 @@ class AudioCapabilityRepository(context: Context) {
         val device = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
             .firstOrNull { it.id == deviceId && isUsbAudioOutputType(it.type) }
             ?: return PreferenceProbeResult(
-                deviceId, profileIndex, null, null, null,
+                deviceId, -1, null, null, null,
                 "The selected USB audio output is no longer connected."
             )
 
