@@ -34,6 +34,8 @@ Samsung Galaxy S25 Ultra (SM-S938B), Android 16 / One UI 9. The connected USB-C 
 - Product requirements: docs/PRODUCT_REQUIREMENTS.md
 - Technical architecture: docs/TECHNICAL_ARCHITECTURE.md
 - Android USB audio research: docs/ANDROID_USB_AUDIO_RESEARCH.md
+- Capability probe design: docs/superpowers/specs/2026-12-05-android-usb-capability-probe-design.md
+- Capability probe implementation plan: docs/superpowers/plans/2026-12-05-android-usb-capability-probe.md
 - USB validation: docs/USB_AUDIO_VALIDATION_PLAN.md
 - Roadmap: docs/ROADMAP.md
 - Decisions: docs/DECISIONS.md
