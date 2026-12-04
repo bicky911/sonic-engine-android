@@ -20,18 +20,20 @@ The final consumer name and visual identity are undecided. This repository name 
 
 ## Development order
 1. Requirements, architecture, and technical decisions.
-2. USB audio transport feasibility on the target phone and hardware.
-3. Local playback, library, metadata, queue, and media-session lifecycle.
-4. Signal-path reporting, output negotiation, and DSP.
-5. Full interface and advanced capabilities.
-6. Compatibility, reliability, accessibility, and release hardening.
+2. Android USB mixer capability probe on the target phone.
+3. Conditional native direct-USB feasibility only if the official route is insufficient.
+4. Local playback, library, metadata, queue, and media-session lifecycle.
+5. Signal-path reporting, output negotiation, and DSP.
+6. Full interface and advanced capabilities.
+7. Compatibility, reliability, accessibility, and release hardening.
 
 ## Initial target
-Samsung Galaxy S25 Ultra (SM-S938B), Android 16 / One UI 9. The connected USB-C audio device's chipset and descriptors are unknown; no maximum sample rate, UAC revision, or DSD capability is assumed.
+Samsung Galaxy S25 Ultra (SM-S938B), Android 16 / One UI 9. The connected USB-C audio device's chipset and descriptors are unknown; no maximum sample rate, UAC revision, or DSD capability is assumed. Samsung's support for the optional Android bit-perfect USB mixer behavior is also unverified.
 
 ## Documentation
 - Product requirements: docs/PRODUCT_REQUIREMENTS.md
 - Technical architecture: docs/TECHNICAL_ARCHITECTURE.md
+- Android USB audio research: docs/ANDROID_USB_AUDIO_RESEARCH.md
 - USB validation: docs/USB_AUDIO_VALIDATION_PLAN.md
 - Roadmap: docs/ROADMAP.md
 - Decisions: docs/DECISIONS.md
@@ -39,4 +41,4 @@ Samsung Galaxy S25 Ultra (SM-S938B), Android 16 / One UI 9. The connected USB-C 
 - Iterative execution: RALPH_LOOP.md
 
 ## Current truth
-This repository currently contains project documentation only. There is no implemented audio engine, verified direct USB transport, or bit-perfect validation result. Those claims change only with reproducible device-level evidence.
+This repository currently contains project documentation only. There is no implemented audio engine, verified direct USB transport, verified Samsung bit-perfect mode, or bit-perfect validation result. The next implementation milestone is a small Android capability probe—not a full player UI.
