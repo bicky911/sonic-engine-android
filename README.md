@@ -44,4 +44,4 @@ Samsung Galaxy S25 Ultra (SM-S938B), Android 16 / One UI 9. The connected USB-C 
 - Iterative execution: RALPH_LOOP.md
 
 ## Current truth
-This feature branch contains the first Sonic Probe Android diagnostic app under capability-probe/. It queries Android's output devices and mixer profiles, with request/read-back/cleanup controls and a shareable report. The Android build and unit tests still require execution in CI or on the Windows development PC, and the probe has not been run on the physical S25 Ultra. There is no music-player audio engine, verified direct USB transport, verified Samsung bit-perfect mode, or bit-perfect validation result.
+This feature branch contains the first Sonic Probe Android diagnostic app under capability-probe/. It queries Android's output devices and mixer profiles, with request/read-back/cleanup controls and a shareable report. GitHub Actions run #51 passed Gradle unit tests and debug APK assembly on Android SDK 36 / JDK 17. The probe has not yet been run on the physical S25 Ultra. There is no music-player audio engine, verified direct USB transport, verified Samsung bit-perfect mode, or bit-perfect validation result.
