@@ -93,8 +93,8 @@ No bit-perfect capability is confirmed for the S25 Ultra or the user's connected
 The first diagnostic app will use the Android framework only:
 
 - AudioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS) enumerates connected output devices. The probe will preserve the complete output list and identify USB audio types (TYPE_USB_DEVICE, TYPE_USB_HEADSET, TYPE_USB_ACCESSORY).
-- AudioDeviceInfo.getSampleRates() and getEncodings() describe framework-reported capabilities. Android documents an empty array as arbitrary/not enumerated for these fields; it must not be presented as supports none.
-- AudioManager.getAudioDevicesForAttributes(USAGE_MEDIA) (API 31+) reports devices Android would use for the media usage. This is a routing result, not proof that this app has an active playback stream.
+- AudioDeviceInfo.getSampleRates(), getEncodings(), getChannelCounts(), getChannelMasks(), and getChannelIndexMasks() describe framework-reported capabilities. Android documents an empty array as arbitrary/not enumerated for each of these fields; it must not be presented as supports none.
+- AudioManager.getAudioDevicesForAttributes(USAGE_MEDIA) (API 33+) reports devices Android would use for the media usage. This is a routing result, not proof that this app has an active playback stream.
 - AudioManager.getSupportedMixerAttributes(device) (API 34+) returns the configurations an app can request for that device. Non-USB devices may return an empty list.
 - AudioMixerAttributes.getFormat() and getMixerBehavior() provide sample format/rate/channel layout and DEFAULT/BIT_PERFECT behavior.
 - setPreferredMixerAttributes() and clearPreferredMixerAttributes() require MODIFY_AUDIO_SETTINGS, documented as a normal permission. The optional probe check will be user-triggered, skip if a preference already exists for this app, read back an accepted request, and attempt cleanup in a finally path.
