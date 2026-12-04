@@ -17,6 +17,8 @@ This roadmap is staged by technical risk. Later phases are not promised until ea
 **Exit:** target hardware identified, Android platform capabilities measured, critical unknowns explicit.
 
 ## Phase 1 — output capability proof-of-concept
+
+**Implementation design and task plan:** docs/superpowers/specs/2026-12-05-android-usb-capability-probe-design.md and docs/superpowers/plans/2026-12-05-android-usb-capability-probe.md.
 - [ ] Create a minimal Android project and build configuration.
 - [ ] Implement safe USB output enumeration and device identification.
 - [ ] Query and display supported mixer attributes from the actual S25 Ultra.
