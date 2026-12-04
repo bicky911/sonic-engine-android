@@ -57,6 +57,82 @@ class AudioCapabilityRepository(context: Context) {
         )
     }
 
+    fun requestAndClearProfile(deviceId: Int, profileIndex: Int): PreferenceProbeResult {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            return PreferenceProbeResult(
+                deviceId, profileIndex, null, null, null,
+                "Unavailable: preferred mixer attributes require API 34+."
+            )
+        }
+
+        val device = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+            .firstOrNull { it.id == deviceId && isUsbAudioOutputType(it.type) }
+            ?: return PreferenceProbeResult(
+                deviceId, profileIndex, null, null, null,
+                "The selected USB audio output is no longer connected."
+            )
+
+        val profiles = try {
+            audioManager.getSupportedMixerAttributes(device)
+        } catch (error: RuntimeException) {
+            return PreferenceProbeResult(
+                deviceId, profileIndex, null, null, null,
+                "Could not refresh mixer profiles: ${error.message ?: error.javaClass.simpleName}"
+            )
+        }
+
+        val selected = profiles.getOrNull(profileIndex)
+            ?: return PreferenceProbeResult(
+                deviceId, profileIndex, null, null, null,
+                "The selected profile is no longer available; refresh the device list."
+            )
+
+        val mediaAttributes = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_MEDIA)
+            .build()
+        val expected = selected.toSignature()
+        val access = object : MixerPreferenceAccess {
+            override fun getPreferred(): MixerProfileSignature? =
+                audioManager.getPreferredMixerAttributes(mediaAttributes, device)?.toSignature()
+
+            override fun setPreferred(): Boolean =
+                audioManager.setPreferredMixerAttributes(mediaAttributes, device, selected)
+
+            override fun clearPreferred(): Boolean =
+                audioManager.clearPreferredMixerAttributes(mediaAttributes, device)
+        }
+
+        return runPreferredMixerRequestCheck(deviceId, profileIndex, expected, access)
+    }
+
+    fun clearPreferredMixerPreference(deviceId: Int): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return false
+
+        val device = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+            .firstOrNull { it.id == deviceId && isUsbAudioOutputType(it.type) }
+            ?: return false
+
+        val mediaAttributes = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_MEDIA)
+            .build()
+        val existing = audioManager.getPreferredMixerAttributes(mediaAttributes, device)
+        if (existing == null) return true
+
+        val clearAccepted = audioManager.clearPreferredMixerAttributes(mediaAttributes, device)
+        return clearAccepted && audioManager.getPreferredMixerAttributes(mediaAttributes, device) == null
+    }
+
+    private fun AudioMixerAttributes.toSignature(): MixerProfileSignature {
+        val format = this.format
+        return MixerProfileSignature(
+            sampleRate = format.sampleRate,
+            encoding = format.encoding,
+            channelMask = format.channelMask,
+            channelIndexMask = format.channelIndexMask,
+            behavior = mixerBehavior
+        )
+    }
+
     private fun queryMediaRoute(): MediaRouteResult {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
             return MediaRouteResult(
