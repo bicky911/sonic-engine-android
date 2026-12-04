@@ -21,7 +21,8 @@ A minimal capability probe must:
 5. Request only a configuration returned by the phone, using `AudioAttributes.USAGE_MEDIA` and the same `AudioFormat` for playback.
 6. The Sonic Probe can make an explicit user-triggered request, read back the preferred attributes, and attempt to clear the request; record those results separately.
 7. On API 33+, query `getAudioDevicesForAttributes(USAGE_MEDIA)` and record the result as Android framework routing information. A successful query with no devices and a failed query are different outcomes.
-8. This capability probe does not instantiate `AudioTrack` or play media, so it cannot identify an active stream route, observe preferred-mixer callbacks during playback, or validate sample continuity. Those belong to a later playback/transport test.
+8. Treat an empty `getAudioDevicesForAttributes()` list as inconclusive: Android documents it as a request issue, not a confirmed absence of a route. A thrown query is also inconclusive.
+9. This capability probe does not instantiate `AudioTrack` or play media, so it cannot identify an active stream route, observe preferred-mixer callbacks during playback, or validate sample continuity. Those belong to a later playback/transport test.
 
 The API requires `MODIFY_AUDIO_SETTINGS`. A successful return means the request was accepted; it does not prove an active stream or sample-for-sample output at the physical DAC. The bit-perfect behavior is optional and vendor-dependent.
 
