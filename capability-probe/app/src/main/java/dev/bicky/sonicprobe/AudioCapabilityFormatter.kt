@@ -52,10 +52,13 @@ fun formatCapabilityReport(
         if (snapshot.mediaRouteLookupAvailable) {
             appendLine("Media route lookup: available")
             appendLine("Media route query: ${snapshot.mediaRouteQueryStatus}")
-            val routeIds = if (snapshot.mediaRouteQueryStatus.startsWith("ERROR")) {
-                "not available (query failed)"
+            val routeIds = if (
+                snapshot.mediaRouteQueryStatus.startsWith("ERROR") ||
+                snapshot.mediaRouteQueryStatus.startsWith("INCONCLUSIVE")
+            ) {
+                "not available (route query inconclusive)"
             } else {
-                snapshot.mediaRouteDeviceIds.takeIf { it.isNotEmpty() }?.joinToString() ?: "none returned"
+                snapshot.mediaRouteDeviceIds.joinToString()
             }
             appendLine("Media route device IDs: $routeIds")
         } else {
@@ -70,7 +73,8 @@ fun formatCapabilityReport(
             snapshot.outputs.forEachIndexed { index, output ->
                 val routeLabel = when {
                     !snapshot.mediaRouteLookupAvailable -> "unavailable (requires API 33+)"
-                    snapshot.mediaRouteQueryStatus.startsWith("ERROR") -> "unknown (query failed)"
+                    snapshot.mediaRouteQueryStatus.startsWith("ERROR") ||
+                        snapshot.mediaRouteQueryStatus.startsWith("INCONCLUSIVE") -> "unknown (query inconclusive)"
                     output.mediaRoute == true -> "yes"
                     output.mediaRoute == false -> "no"
                     else -> "unknown"
