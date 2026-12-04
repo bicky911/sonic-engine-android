@@ -25,11 +25,11 @@
 
 ## Review Focus
 
-- **API < 34:** distinguish unavailable API from an empty profile list; test the gating and UI/report wording.
+- **API < 34:** distinguish unavailable mixer-profile API from an empty profile list; test the gating and UI/report wording. Also distinguish API < 33 media-route lookup from a successful empty route and a query failure.
 - **USB-C headset not classified as USB audio:** retain the full connected-output list and show that no USB audio output was identified; do not fabricate a mixer result.
 - **Empty capability arrays / unknown future values:** preserve Android's arbitrary/not-enumerated semantics for empty sample-rate, encoding, channel-count, channel-mask, and channel-index-mask arrays; retain unknown numeric encodings/behaviors.
 - **Hot-plug and lifecycle:** refresh on connect/disconnect; unregister callbacks when stopped; handle a device disappearing during a query.
-- **Preference cleanup failure:** do not overwrite an existing preference; always attempt cleanup after a successful set; surface failure and provide a manual clear action.
+- **Preference cleanup failure:** do not overwrite an existing preference; attempt cleanup after a successful set or an exception during the set call, but not after Android explicitly rejects a request; surface failure and provide a manual clear action.
 
 ---
 
@@ -102,7 +102,7 @@ Expected: PASS.
 
 - [ ] **Step 1: Enumerate connected outputs.** Call AudioManager.getDevices(GET_DEVICES_OUTPUTS); record every output in the snapshot and identify USB device/accessory/headset types without discarding non-USB outputs.
 - [ ] **Step 2: Capture device-reported capability arrays.** Record sample rates, encodings, channel counts, channel masks, and channel-index masks. An empty array for each means Android allows arbitrary values for that capability; do not treat it as no support.
-- [ ] **Step 3: Query the framework media route on API 31+.** Call getAudioDevicesForAttributes(AudioAttributes.Builder().setUsage(USAGE_MEDIA).build()); mark matching output IDs as media-route results. Below API 33, mark the lookup unavailable rather than empty.
+- [ ] **Step 3: Query the framework media route on API 33+.** Call getAudioDevicesForAttributes(AudioAttributes.Builder().setUsage(USAGE_MEDIA).build()); mark matching output IDs as media-route results. Below API 33, mark the lookup unavailable. Catch query failures separately and leave per-output route status unknown, not no.
 - [ ] **Step 4: Query preferred mixer profiles on API 34+.** For each USB output, call getSupportedMixerAttributes(device); map every returned AudioFormat field and behavior into MixerProfileReport. Catch per-device runtime errors and surface them in mixerQueryStatus. Below API 34 mark the API unavailable.
 - [ ] **Step 5: Capture build metadata.** Include manufacturer, model, Android release, SDK level, build display, and capture time. Do not read serials or device addresses.
 - [ ] **Step 6: Keep Android framework calls inside this repository; keep pure value rendering in the formatter tested in Task 2.**
@@ -138,18 +138,23 @@ Expected: both tasks succeed.
 ### Task 5: Add the safe preferred-profile request check
 
 **Files:**
+- Create: capability-probe/app/src/main/java/dev/bicky/sonicprobe/PreferredMixerRequestRunner.kt
+- Create: capability-probe/app/src/test/java/dev/bicky/sonicprobe/PreferredMixerRequestRunnerTest.kt
 - Modify: capability-probe/app/src/main/java/dev/bicky/sonicprobe/AudioCapabilityRepository.kt
 - Modify: capability-probe/app/src/main/java/dev/bicky/sonicprobe/MainActivity.kt
 - Modify: AudioCapabilityModels.kt if the request result needs a more precise status.
 
 **Interfaces:**
-- requestAndClearProfile(deviceId: Int, profileIndex: Int): PreferenceProbeResult
-- The method re-resolves the current output and supported profile; the index refers only to the current query snapshot.
+- MixerProfileSignature(sampleRate: Int, encoding: Int, channelMask: Int, channelIndexMask: Int, behavior: Int)
+- findCurrentProfileIndex(currentProfiles: List<MixerProfileSignature>, expectedProfile: MixerProfileSignature): Int?
+- requestAndClearProfile(deviceId: Int, expectedProfile: MixerProfileSignature): PreferenceProbeResult
+- clearPreferredMixerPreference(deviceId: Int): Boolean
+- The method re-resolves the current output and supported profiles, then matches the full selected signature. It must reject the action if the exact signature is no longer exposed; never reuse a stale list index.
 
-- [ ] **Step 1: Add request-check cases to a pure decision helper or test seam.** Cover profile removed before tap, existing app preference present, set returns false, read-back mismatch, successful read-back, clear returns false, and thrown platform exception.
-- [ ] **Step 2: Implement safe request sequence.** Read current preferred attributes first; skip if non-null. Otherwise set the selected freshly queried profile with USAGE_MEDIA, read it back after a successful set, compare format and mixer behavior, and clear in a finally block.
+- [ ] **Step 1: Write PreferredMixerRequestRunnerTest.kt first.** Cover exact signature matching after profile reordering, rejection when a selected signature disappears, existing app preference present, set returns false, read-back mismatch, successful read-back, clear returns false, and thrown platform exception. Run the focused test and observe the expected missing-symbol failure before writing the runner.
+- [ ] **Step 2: Implement MixerProfileSignature, findCurrentProfileIndex, and runPreferredMixerRequestCheck() in PreferredMixerRequestRunner.kt.** Read current preferred attributes first; skip if non-null. Otherwise set only the exact signature-matched profile with USAGE_MEDIA, read it back after a successful set, compare the full format and behavior, and attempt clearing in a finally block after success or a set exception. If Android explicitly returns false, do not clear.
 - [ ] **Step 3: Surface all outcomes.** Report request acceptance, read-back match, cleanup result, and errors as separate fields. Never show active, playing, or bit-perfect verified.
-- [ ] **Step 4: Add a per-profile user-triggered Check button and a manual clear action for a preference owned by this app UID.** Do not run the request automatically on connection or launch.
+- [ ] **Step 4: Add a per-profile user-triggered Check button and a manual clear action for a preference owned by this app UID.** Do not run the request automatically on connection or launch. Show a manual clear option only when cleanup failure was actually observed.
 - [ ] **Step 5: Build and run tests.**
 
 Run: .\gradlew.bat :app:testDebugUnitTest :app:assembleDebug  
@@ -170,7 +175,7 @@ Expected: both tasks succeed.
 - Share action uses Intent.ACTION_SEND, MIME type text/plain, and formatCapabilityReport().
 - No file-system export or storage permission is needed.
 
-- [ ] **Step 1: Add Share report.** Use Android's Sharesheet with a plain-text report. Include timestamp, build metadata, connected outputs, reported capabilities, mixer profiles, API status, and optional preference request result.
+- [ ] **Step 1: Add Share report.** Add a Share report button to MainActivity. Use Intent.ACTION_SEND with MIME type text/plain and Android's Sharesheet. Include timestamp, build metadata, connected outputs, reported capabilities, mixer profiles, API status, and optional preference request result. Enable it only when a snapshot exists.
 - [ ] **Step 2: Add a privacy test/review.** Verify the report contains no USB serial, hardware address, IMEI, account value, file name, or audio content.
 - [ ] **Step 3: Write the probe README.** Explain install/run steps, connect the USB-C audio device before refresh, how to read statuses, how to run and clear the optional request check, and how to share the result.
 - [ ] **Step 4: Install and test on the S25 Ultra.** Record actual device recognition, profile list, BIT_PERFECT presence/absence, request/read-back/clear behavior, disconnect/reconnect refresh, and exported report. Mark results not tested until performed on the physical device.
