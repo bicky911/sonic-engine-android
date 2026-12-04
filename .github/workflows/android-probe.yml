@@ -34,7 +34,7 @@ jobs:
           gradle-version: "9.6.0"
       - name: Run unit tests and assemble debug APK
         working-directory: capability-probe
-        run: gradle :app:testDebugUnitTest :app:assembleDebug
+        run: ./gradlew :app:testDebugUnitTest :app:assembleDebug
       - name: Upload debug APK
         if: success()
         uses: actions/upload-artifact@v4
