@@ -1,7 +1,7 @@
 # Android USB Capability Probe — Design
 
 **Date:** 2026-12-05  
-**Status:** Implemented in feature branch `feat/android-usb-capability-probe`; Android SDK build and target-phone behavior remain unverified.  
+**Status:** Implemented and Gradle build/unit tests passed in GitHub Actions run #51; target-phone behavior remains unverified.  
 **Target:** Samsung Galaxy S25 Ultra (SM-S938B), Android 16 / One UI 9.
 
 ## Intent
