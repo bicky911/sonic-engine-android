@@ -98,6 +98,17 @@ class AudioCapabilityFormatterTest {
     }
 
     @Test
+    fun diagnosticReportDoesNotIncludePersonalOrDeviceUniqueIdentifiers() {
+        val report = formatCapabilityReport(sampleSnapshot(outputs = listOf(sampleOutput()))).lowercase()
+
+        assertFalse(report.contains("serial number"))
+        assertFalse(report.contains("imei"))
+        assertFalse(report.contains("hardware address"))
+        assertFalse(report.contains("file name"))
+        assertFalse(report.contains("audio content"))
+    }
+
+    @Test
     fun reportNeverClaimsAnActiveOrVerifiedStream() {
         val report = formatCapabilityReport(sampleSnapshot())
 
