@@ -30,7 +30,7 @@ This roadmap is staged by technical risk. Later phases are not promised until ea
 - [ ] Run sample/transport validation; record the limits of available verification.
 - [ ] Only if necessary, run a separately bounded native isochronous transport experiment.
 - [ ] Record evidence and platform/native go-no-go decisions.
-- [ ] Run the build and unit tests in CI or on the Windows development PC.
+- [x] Run the build and unit tests in GitHub Actions (run #51, success; debug APK produced).
 
 **Exit:** repeatable proof of the supported output route(s), or a documented limitation/no-go.
 
@@ -82,3 +82,5 @@ This roadmap is staged by technical risk. Later phases are not promised until ea
 - [ ] Public compatibility matrix and known limitations.
 
 **Exit:** release candidate meets documented criteria; no unsupported audio claims.
+
+**Capability probe CI evidence:** GitHub Actions run #51 completed successfully on 2026-12-05. Android SDK 36 / JDK 17 build, unit tests, debug APK assembly and artifact upload passed. Physical S25 Ultra behavior remains unverified.
