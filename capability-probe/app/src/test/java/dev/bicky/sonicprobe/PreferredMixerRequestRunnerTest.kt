@@ -15,6 +15,20 @@ class PreferredMixerRequestRunnerTest {
     )
 
     @Test
+    fun aStaleProfileIsNotSubstitutedByItsFormerListIndex() {
+        val currentlySupported = listOf(requested.copy(sampleRate = 48000))
+
+        assertNull(findCurrentProfileIndex(currentlySupported, requested))
+    }
+
+    @Test
+    fun aMatchingProfileCanBeFoundAfterItsListIndexChanges() {
+        val currentlySupported = listOf(requested.copy(sampleRate = 48000), requested)
+
+        assertEquals(1, findCurrentProfileIndex(currentlySupported, requested))
+    }
+
+    @Test
     fun existingPreferenceIsNeverOverwrittenOrCleared() {
         val existing = requested.copy(sampleRate = 48000)
         val access = FakeAccess(preferred = existing)
