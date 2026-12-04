@@ -63,7 +63,7 @@ class AudioCapabilityRepository(context: Context) {
     ): PreferenceProbeResult {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             return PreferenceProbeResult(
-                deviceId, profileIndex, null, null, null,
+                deviceId, -1, null, null, null,
                 "Unavailable: preferred mixer attributes require API 34+."
             )
         }
