@@ -1,6 +1,7 @@
 package dev.bicky.sonicprobe
 
 import android.app.Activity
+import android.content.Intent
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
@@ -21,6 +22,7 @@ class MainActivity : Activity() {
     private lateinit var repository: AudioCapabilityRepository
     private lateinit var audioManager: AudioManager
     private lateinit var refreshButton: Button
+    private lateinit var shareButton: Button
     private lateinit var statusText: TextView
     private lateinit var profileActions: LinearLayout
     private lateinit var reportText: TextView
@@ -67,6 +69,13 @@ class MainActivity : Activity() {
             setOnClickListener { refresh() }
         }
         page.addView(refreshButton)
+
+        shareButton = Button(this).apply {
+            text = "Share diagnostic report"
+            isEnabled = false
+            setOnClickListener { shareReport() }
+        }
+        page.addView(shareButton)
 
         statusText = TextView(this).apply {
             text = "Waiting for first scan…"
@@ -137,9 +146,11 @@ class MainActivity : Activity() {
                     result.onSuccess { snapshot ->
                         latestSnapshot = snapshot
                         latestRequestResult = null
+                        shareButton.isEnabled = true
                         renderSnapshot(snapshot)
                     }.onFailure { error ->
                         latestSnapshot = null
+                        shareButton.isEnabled = false
                         profileActions.removeAllViews()
                         statusText.text = "Audio capability scan failed."
                         reportText.text = buildString {
@@ -240,6 +251,7 @@ class MainActivity : Activity() {
                     refreshed.onSuccess { latestSnapshot = it }
                     val snapshot = latestSnapshot
                     if (snapshot != null) {
+                        shareButton.isEnabled = true
                         renderSnapshot(snapshot)
                         statusText.text = "Request check finished: ${requestResult.message}"
                     } else {
@@ -252,6 +264,16 @@ class MainActivity : Activity() {
             refreshButton.isEnabled = true
             statusText.text = "Unable to schedule the preference check."
         }
+    }
+
+    private fun shareReport() {
+        val snapshot = latestSnapshot ?: return
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, "Sonic Probe audio capability report")
+            putExtra(Intent.EXTRA_TEXT, formatCapabilityReport(snapshot, latestRequestResult))
+        }
+        startActivity(Intent.createChooser(shareIntent, "Share Sonic Probe report"))
     }
 
     private fun runManualClear(deviceId: Int) {
@@ -281,7 +303,10 @@ class MainActivity : Activity() {
                             }
                         )
                     }
-                    refreshed.onSuccess { latestSnapshot = it }
+                    refreshed.onSuccess {
+                        latestSnapshot = it
+                        shareButton.isEnabled = true
+                    }
                     latestSnapshot?.let { renderSnapshot(it) }
                     statusText.text = if (cleared) {
                         "Manual clear succeeded and no preferred mixer setting remains."
