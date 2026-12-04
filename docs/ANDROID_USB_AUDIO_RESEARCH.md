@@ -87,3 +87,23 @@ The connected USB-C audio device is also unidentified. Its VID/PID, UAC revision
 **Conditional research only for native direct USB.**
 
 No bit-perfect capability is confirmed for the S25 Ultra or the user's connected device.
+
+## 5. Implementation details confirmed for the capability probe
+
+The first diagnostic app will use the Android framework only:
+
+- AudioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS) enumerates connected output devices. The probe will preserve the complete output list and identify USB audio types (TYPE_USB_DEVICE, TYPE_USB_HEADSET, TYPE_USB_ACCESSORY).
+- AudioDeviceInfo.getSampleRates() and getEncodings() describe framework-reported capabilities. Android documents an empty array as arbitrary/not enumerated for these fields; it must not be presented as supports none.
+- AudioManager.getAudioDevicesForAttributes(USAGE_MEDIA) (API 31+) reports devices Android would use for the media usage. This is a routing result, not proof that this app has an active playback stream.
+- AudioManager.getSupportedMixerAttributes(device) (API 34+) returns the configurations an app can request for that device. Non-USB devices may return an empty list.
+- AudioMixerAttributes.getFormat() and getMixerBehavior() provide sample format/rate/channel layout and DEFAULT/BIT_PERFECT behavior.
+- setPreferredMixerAttributes() and clearPreferredMixerAttributes() require MODIFY_AUDIO_SETTINGS, documented as a normal permission. The optional probe check will be user-triggered, skip if a preference already exists for this app, read back an accepted request, and attempt cleanup in a finally path.
+
+This first probe will not instantiate AudioTrack or play a test signal. Therefore it cannot report the app's active stream route, sample continuity, or bit-perfect sample identity. Those require a later playback and independent validation milestone.
+
+Current official references:
+- https://developer.android.com/reference/android/media/AudioManager
+- https://developer.android.com/reference/android/media/AudioDeviceInfo
+- https://developer.android.com/reference/android/media/AudioMixerAttributes
+- https://developer.android.com/reference/android/Manifest.permission#MODIFY_AUDIO_SETTINGS
+- https://source.android.com/docs/core/audio/preferred-mixer-attr
