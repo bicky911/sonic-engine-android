@@ -18,6 +18,11 @@ data class MixerProfileSignature(
     }
 }
 
+internal fun findCurrentProfileIndex(
+    currentProfiles: List<MixerProfileSignature>,
+    expectedProfile: MixerProfileSignature
+): Int? = currentProfiles.indexOf(expectedProfile).takeIf { it >= 0 }
+
 internal interface MixerPreferenceAccess {
     fun getPreferred(): MixerProfileSignature?
     fun setPreferred(): Boolean
