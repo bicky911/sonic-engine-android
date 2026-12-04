@@ -43,7 +43,8 @@ The app must distinguish:
 - **USB audio output:** one of TYPE_USB_DEVICE, TYPE_USB_HEADSET, or TYPE_USB_ACCESSORY.
 - **Device-reported capabilities:** values from AudioDeviceInfo; these are Android framework reports, not a raw descriptor dump.
 - **Mixer profiles exposed:** entries returned by getSupportedMixerAttributes() on API 34+.
-- **Media routing result:** the device(s) returned by getAudioDevicesForAttributes(USAGE_MEDIA) on API 31+. This is the framework routing result for that usage, not proof that this app has an active stream.
+- **Media routing result:** the device(s) returned by getAudioDevicesForAttributes(USAGE_MEDIA) on API 33+. This is a framework routing query for that usage, not proof that this app has an active stream.
+- **Media route query status:** distinguish API unavailable, successful query (including an empty result), and query failure. If the query fails, per-output route status is unknown rather than no.
 - **Request accepted:** boolean result from setPreferredMixerAttributes().
 - **Request read-back:** whether getPreferredMixerAttributes() returns the selected configuration.
 - **Preference cleared:** result from clearPreferredMixerAttributes() after the optional request check.
@@ -53,18 +54,18 @@ API-level handling:
 - Below API 33, report media-routing lookup as unavailable.
 - Below API 34, report preferred-mixer querying/request as unavailable. Do not mislabel this as unsupported by the DAC.
 - An empty mixer-profile list means Android did not expose configurable profiles for that output through this API. It is not a raw USB descriptor verdict.
-- Empty AudioDeviceInfo sample-rate, encoding, channel-count, channel-mask, and channel-index-mask arrays are reported as arbitrary/not enumerated according to Android's API contract; empty channel-count, channel-mask, and channel-index-mask arrays are reported as arbitrary channel configurations, following the Android API contract.
+- Empty AudioDeviceInfo sample-rate, encoding, channel-count, channel-mask, and channel-index-mask arrays are reported as supporting arbitrary values according to Android's API contract.
 - Unknown encoding or mixer-behavior constants must be retained as numeric values and displayed as unknown, never dropped or mapped to a known format.
 
 ## Optional preference request check
 
 The user must explicitly tap the check for a specific profile. The check uses AudioAttributes.USAGE_MEDIA and only a profile just returned by Android for that currently connected USB device.
 
-1. Re-resolve the device and its supported profiles; do not trust a stale UI index.
+1. Re-resolve the device and its supported profiles; match the selected full format/behavior signature, not a stale UI index. If no exact match remains, reject the check.
 2. Read the existing preferred attributes for this app UID. If a preference already exists, skip the test rather than overwrite it.
 3. Call setPreferredMixerAttributes().
 4. If accepted, read back with getPreferredMixerAttributes() and compare format plus mixer behavior.
-5. Clear the preference in a finally path and report whether clearing succeeded.
+5. Clear the preference in a finally path after a successful set or an exception during the set call, and report whether clearing succeeded. Do not clear anything when Android explicitly rejects the request.
 6. If clearing fails, show a visible unresolved-state warning and keep a manual clear action available for this app's preference.
 
 This check changes only the calling app UID's media preference, not a system-wide DAC setting. Even when request, read-back, and clearing all succeed, the result proves only API/configuration behavior. No AudioTrack is created, so no stream activation or bit-perfect sample identity is tested.
