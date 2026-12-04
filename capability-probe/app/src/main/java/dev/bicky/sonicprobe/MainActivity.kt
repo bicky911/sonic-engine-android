@@ -197,7 +197,7 @@ class MainActivity : Activity() {
             })
         } else {
             profileActions.addView(TextView(this).apply {
-                text = "OPTIONAL REQUEST CHECK — does not play audio"
+                text = "OPTIONAL REQUEST CHECK — temporarily requests this app's media mixer profile, reads it back, then attempts to clear it. It does not play audio."
                 textSize = 14f
                 setPadding(0, 8, 0, 4)
             })
