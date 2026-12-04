@@ -7,21 +7,26 @@ This roadmap is staged by technical risk. Later phases are not promised until ea
 - [x] Draft functional requirements and feature tiers.
 - [x] Draft modular audio architecture.
 - [x] Define USB feasibility and verification plan.
-- [ ] Verify current Android USB/audio API constraints against official documentation.
+- [x] Research public Android USB Host API transfer limits.
+- [x] Research official Android USB preferred mixer attributes and optional bit-perfect HAL support.
+- [x] Research documented unrooted native USB file-descriptor hand-off and its caveats.
 - [ ] Inspect target USB audio device descriptors.
-- [ ] Record initial architecture decisions and evidence.
+- [ ] Verify actual Samsung Audio HAL mixer capabilities on the S25 Ultra.
+- [ ] Record target device/firmware evidence.
 
-**Exit:** requirements/constraints reviewed, target hardware identified, critical unknowns explicit.
+**Exit:** target hardware identified, Android platform capabilities measured, critical unknowns explicit.
 
-## Phase 1 — USB transport proof-of-concept
-- [ ] Create minimal Android project and build configuration.
-- [ ] Implement USB discovery and safe descriptor dump.
-- [ ] Determine feasible isochronous transfer mechanism on target Android.
-- [ ] Implement smallest legal, maintainable transport experiment if feasible.
-- [ ] Test sustained output, clocking/feedback, disconnect, and recovery.
-- [ ] Record evidence and go/no-go decision.
+## Phase 1 — output capability proof-of-concept
+- [ ] Create a minimal Android project and build configuration.
+- [ ] Implement safe USB output enumeration and device identification.
+- [ ] Query and display supported mixer attributes from the actual S25 Ultra.
+- [ ] Request a supported format and observe acceptance, callbacks, and route state.
+- [ ] Determine whether the Audio HAL exposes `BIT_PERFECT`.
+- [ ] Run sample/transport validation; record the limits of available verification.
+- [ ] Only if necessary, run a separately bounded native isochronous transport experiment.
+- [ ] Record evidence and platform/native go-no-go decisions.
 
-**Exit:** repeatable hardware proof on target phone, or documented no-go/limited-support decision.
+**Exit:** repeatable proof of the supported output route(s), or a documented limitation/no-go.
 
 ## Phase 2 — core local playback
 - [ ] Android playback service and MediaSession.
@@ -32,14 +37,14 @@ This roadmap is staged by technical risk. Later phases are not promised until ea
 - [ ] Android audio compatibility backend.
 - [ ] Automated unit and integration tests.
 
-**Exit:** reliable local playback using explicitly identified backend.
+**Exit:** reliable local playback using an explicitly identified backend.
 
 ## Phase 3 — signal-path correctness and DSP
 - [ ] Explicit output planner and capability model.
 - [ ] Accurate source/decoder/DSP/output diagnostics.
 - [ ] DSP graph and bypass verification.
 - [ ] EQ, ReplayGain, balance, crossfeed, headroom, and resampling.
-- [ ] Bit-perfect eligibility state machine and verification evidence.
+- [ ] Bit-perfect eligibility state machine and independent verification evidence.
 
 **Exit:** UI never overstates fidelity; DSP and conversion states are testable.
 
@@ -60,7 +65,7 @@ This roadmap is staged by technical risk. Later phases are not promised until ea
 - [ ] Widgets and Android Auto.
 - [ ] Optional services only with provider authorization.
 
-**Exit:** each feature has compatibility matrix, test evidence, and legal review.
+**Exit:** each feature has a compatibility matrix, test evidence, and legal review.
 
 ## Phase 6 — release hardening
 - [ ] Performance, battery, thermal, and long-session tests.
