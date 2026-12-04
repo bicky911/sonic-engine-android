@@ -57,7 +57,10 @@ class AudioCapabilityRepository(context: Context) {
         )
     }
 
-    fun requestAndClearProfile(deviceId: Int, profileIndex: Int): PreferenceProbeResult {
+    fun requestAndClearProfile(
+        deviceId: Int,
+        expectedProfile: MixerProfileSignature
+    ): PreferenceProbeResult {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             return PreferenceProbeResult(
                 deviceId, profileIndex, null, null, null,
@@ -76,16 +79,18 @@ class AudioCapabilityRepository(context: Context) {
             audioManager.getSupportedMixerAttributes(device)
         } catch (error: RuntimeException) {
             return PreferenceProbeResult(
-                deviceId, profileIndex, null, null, null,
+                deviceId, -1, null, null, null,
                 "Could not refresh mixer profiles: ${error.message ?: error.javaClass.simpleName}"
             )
         }
 
-        val selected = profiles.getOrNull(profileIndex)
+        val currentSignatures = profiles.map { it.toSignature() }
+        val currentIndex = findCurrentProfileIndex(currentSignatures, expectedProfile)
             ?: return PreferenceProbeResult(
-                deviceId, profileIndex, null, null, null,
-                "The selected profile is no longer available; refresh the device list."
+                deviceId, -1, null, null, null,
+                "The selected profile is no longer advertised by Android; refresh and select it again."
             )
+        val selected = profiles[currentIndex]
 
         val mediaAttributes = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_MEDIA)
@@ -102,7 +107,7 @@ class AudioCapabilityRepository(context: Context) {
                 audioManager.clearPreferredMixerAttributes(mediaAttributes, device)
         }
 
-        return runPreferredMixerRequestCheck(deviceId, profileIndex, expected, access)
+        return runPreferredMixerRequestCheck(deviceId, currentIndex, expected, access)
     }
 
     fun clearPreferredMixerPreference(deviceId: Int): Boolean {
