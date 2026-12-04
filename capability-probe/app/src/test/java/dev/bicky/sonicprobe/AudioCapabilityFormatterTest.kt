@@ -81,6 +81,8 @@ class AudioCapabilityFormatterTest {
         )
 
         assertTrue(report.contains("Media route query: ERROR: query failed"))
+        assertTrue(report.contains("Media route for USAGE_MEDIA: unknown (query failed)"))
+        assertFalse(report.contains("Media route for USAGE_MEDIA: no"))
         assertFalse(report.contains("Media route device IDs: none returned"))
     }
 
