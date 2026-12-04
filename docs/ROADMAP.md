@@ -24,6 +24,8 @@ This roadmap is staged by technical risk. Later phases are not promised until ea
 - [x] Implement Android output enumeration, USB classification, and capability reporting.
 - [x] Implement API 34+ mixer-profile query and display.
 - [x] Implement explicit preferred-profile request/read-back/cleanup controls (hardware behavior still unverified).
+- [x] Implement live screen, hot-plug refresh, and manual refresh controls (device behavior untested).
+- [x] Implement Share report using Android Sharesheet.
 - [ ] Determine whether the Audio HAL exposes `BIT_PERFECT` on the S25 Ultra.
 - [ ] Run sample/transport validation; record the limits of available verification.
 - [ ] Only if necessary, run a separately bounded native isochronous transport experiment.
