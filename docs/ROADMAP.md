@@ -10,6 +10,7 @@ This roadmap is staged by technical risk. Later phases are not promised until ea
 - [x] Research public Android USB Host API transfer limits.
 - [x] Research official Android USB preferred mixer attributes and optional bit-perfect HAL support.
 - [x] Research documented unrooted native USB file-descriptor hand-off and its caveats.
+- [x] Define the Android USB capability probe scope and implementation plan.
 - [ ] Inspect target USB audio device descriptors.
 - [ ] Verify actual Samsung Audio HAL mixer capabilities on the S25 Ultra.
 - [ ] Record target device/firmware evidence.
