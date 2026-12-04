@@ -1,0 +1,42 @@
+# Independent Android USB Audio Player
+
+An original Android music player using USB Audio Player PRO (UAPP) as a functional benchmark, not as a source of code, branding, or assets.
+
+**Status:** Planning and technical feasibility validation. No playback implementation is claimed yet.
+
+## Product intent
+Build a serious, local-first Android audio player with a high-quality USB audio path, transparent signal-path reporting, an original interface, and broad functionality comparable in ambition to UAPP.
+
+The final consumer name and visual identity are undecided. This repository name is an engineering identifier only.
+
+## Non-negotiable principles
+- Independent implementation; no forks and no copied proprietary code, artwork, icons, or branding.
+- No false bit-perfect claims. A mode label is not proof.
+- No silent output-mode changes, resampling, format conversion, or DSP activation.
+- Local playback must not require an account, cloud service, subscription, or API key.
+- Optional integrations must respect provider APIs, terms, and licensing.
+- Unsupported capabilities must be reported honestly.
+- Audio correctness takes priority over cosmetic polish.
+
+## Development order
+1. Requirements, architecture, and technical decisions.
+2. USB audio transport feasibility on the target phone and hardware.
+3. Local playback, library, metadata, queue, and media-session lifecycle.
+4. Signal-path reporting, output negotiation, and DSP.
+5. Full interface and advanced capabilities.
+6. Compatibility, reliability, accessibility, and release hardening.
+
+## Initial target
+Samsung Galaxy S25 Ultra (SM-S938B), Android 16 / One UI 9. The connected USB-C audio device's chipset and descriptors are unknown; no maximum sample rate, UAC revision, or DSD capability is assumed.
+
+## Documentation
+- Product requirements: docs/PRODUCT_REQUIREMENTS.md
+- Technical architecture: docs/TECHNICAL_ARCHITECTURE.md
+- USB validation: docs/USB_AUDIO_VALIDATION_PLAN.md
+- Roadmap: docs/ROADMAP.md
+- Decisions: docs/DECISIONS.md
+- Agent instructions: AGENTS.md
+- Iterative execution: RALPH_LOOP.md
+
+## Current truth
+This repository currently contains project documentation only. There is no implemented audio engine, verified direct USB transport, or bit-perfect validation result. Those claims change only with reproducible device-level evidence.
