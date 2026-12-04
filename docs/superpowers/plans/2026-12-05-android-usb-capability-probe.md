@@ -25,7 +25,7 @@
 
 ## Review Focus
 
-- **API < 34:** distinguish unavailable mixer-profile API from an empty profile list; test the gating and UI/report wording. Also distinguish API < 33 media-route lookup from a successful empty route and a query failure.
+- **API < 34:** distinguish unavailable mixer-profile API from an empty profile list; test the gating and UI/report wording. Also distinguish API < 33 media-route lookup from non-empty results, empty/inconclusive results, and thrown query errors.
 - **USB-C headset not classified as USB audio:** retain the full connected-output list and show that no USB audio output was identified; do not fabricate a mixer result.
 - **Empty capability arrays / unknown future values:** preserve Android's arbitrary/not-enumerated semantics for empty sample-rate, encoding, channel-count, channel-mask, and channel-index-mask arrays; retain unknown numeric encodings/behaviors.
 - **Hot-plug and lifecycle:** refresh on connect/disconnect; unregister callbacks when stopped; handle a device disappearing during a query.
@@ -76,7 +76,7 @@ Expected: BUILD SUCCESSFUL; APK at app/build/outputs/apk/debug/app-debug.apk.
 - mixerBehaviorLabel(value: Int): String
 - formatCapabilityReport(snapshot: CapabilitySnapshot, requestResult: PreferenceProbeResult? = null): String
 
-- [ ] **Step 1: Write formatter tests.** Cover DEFAULT (0), BIT_PERFECT (1), unknown mixer behavior, unknown encoding retention, empty sample-rate/encoding arrays displayed as arbitrary/not enumerated, empty channel counts/masks displayed as arbitrary, API < 33 route lookup and API < 34 mixer profile query are independently distinguished from empty results, and explicit active-stream-not-tested / bit-perfect-verification-not-performed text.
+- [ ] **Step 1: Write formatter tests.** Cover DEFAULT (0), BIT_PERFECT (1), unknown mixer behavior, unknown encoding retention, empty sample-rate/encoding/channel arrays displayed as arbitrary, API < 33 route lookup and API < 34 mixer profile query as unavailable, empty media-route lists as inconclusive, route exceptions as inconclusive, and explicit active-stream-not-tested / bit-perfect-verification-not-performed text.
 - [ ] **Step 2: Run the focused test and confirm failure.**
 
 Run: .\gradlew.bat :app:testDebugUnitTest --tests dev.bicky.sonicprobe.AudioCapabilityFormatterTest  
@@ -102,7 +102,7 @@ Expected: PASS.
 
 - [ ] **Step 1: Enumerate connected outputs.** Call AudioManager.getDevices(GET_DEVICES_OUTPUTS); record every output in the snapshot and identify USB device/accessory/headset types without discarding non-USB outputs.
 - [ ] **Step 2: Capture device-reported capability arrays.** Record sample rates, encodings, channel counts, channel masks, and channel-index masks. An empty array for each means Android allows arbitrary values for that capability; do not treat it as no support.
-- [ ] **Step 3: Query the framework media route on API 33+.** Call getAudioDevicesForAttributes(AudioAttributes.Builder().setUsage(USAGE_MEDIA).build()); mark matching output IDs as media-route results. Below API 33, mark the lookup unavailable. Catch query failures separately and leave per-output route status unknown, not no.
+- [ ] **Step 3: Query the framework media route on API 33+.** Call getAudioDevicesForAttributes(AudioAttributes.Builder().setUsage(USAGE_MEDIA).build()); record non-empty returned device IDs as anticipated media-route results. Android documents an empty list as an issue with the request, so treat an empty list as inconclusive rather than “no route”. Below API 33 mark the lookup unavailable; on exception or empty list, leave per-output route status unknown.
 - [ ] **Step 4: Query preferred mixer profiles on API 34+.** For each USB output, call getSupportedMixerAttributes(device); map every returned AudioFormat field and behavior into MixerProfileReport. Catch per-device runtime errors and surface them in mixerQueryStatus. Below API 34 mark the API unavailable.
 - [ ] **Step 5: Capture build metadata.** Include manufacturer, model, Android release, SDK level, build display, and capture time. Do not read serials or device addresses.
 - [ ] **Step 6: Keep Android framework calls inside this repository; keep pure value rendering in the formatter tested in Task 2.**
