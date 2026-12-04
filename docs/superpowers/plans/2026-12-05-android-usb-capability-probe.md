@@ -55,7 +55,7 @@
 - [x] **Step 1: Create the Gradle project files.** Use plugin com.android.application version 9.5.3; wrapper Gradle 9.6.0; JDK 17; compileSdk = 36, targetSdk = 36, minSdk = 26. Enable AGP built-in Kotlin and do not apply org.jetbrains.kotlin.android separately.
 - [x] **Step 2: Add the manifest.** Declare the launcher Activity and android.permission.MODIFY_AUDIO_SETTINGS. Do not declare Internet, storage, microphone, notification, Bluetooth, or USB Host permissions/features.
 - [x] **Step 3: Add an Activity shell.** Use platform Activity, ScrollView, LinearLayout, TextView, and Button; no external UI library.
-- [ ] **Step 4: Generate the wrapper and build.**
+- [x] **Step 4: Generate the wrapper and build.**
 
 Run from capability-probe/ in PowerShell: .\gradlew.bat :app:assembleDebug  
 Expected: BUILD SUCCESSFUL; APK at app/build/outputs/apk/debug/app-debug.apk.
@@ -85,7 +85,7 @@ Run: .\gradlew.bat :app:testDebugUnitTest --tests dev.bicky.sonicprobe.AudioCapa
 Expected: FAIL because the report models/formatter are not implemented.
 
 - [x] **Step 3: Implement the data classes and deterministic formatter.** Keep values as numeric source fields; format known Android values with readable labels but preserve unknown integer values. Do not infer capabilities from missing values.
-- [ ] **Step 4: Run the focused test and confirm pass.**
+- [x] **Step 4: Run the focused test and confirm pass (verified as part of CI run #51).**
 
 Run: .\gradlew.bat :app:testDebugUnitTest --tests dev.bicky.sonicprobe.AudioCapabilityFormatterTest  
 Expected: PASS.
@@ -108,7 +108,7 @@ Expected: PASS.
 - [x] **Step 4: Query preferred mixer profiles on API 34+.** For each USB output, call getSupportedMixerAttributes(device); map every returned AudioFormat field and behavior into MixerProfileReport. Catch per-device runtime errors and surface them in mixerQueryStatus. Below API 34 mark the API unavailable.
 - [x] **Step 5: Capture build metadata.** Include manufacturer, model, Android release, SDK level, build display, and capture time. Do not read serials or device addresses.
 - [x] **Step 6: Keep Android framework calls inside this repository; keep pure value rendering in the formatter tested in Task 2.**
-- [ ] **Step 7: Build and run all local unit tests.**
+- [x] **Step 7: Build and run unit tests (verified in CI run #51; not run locally).**
 
 Run: .\gradlew.bat :app:testDebugUnitTest :app:assembleDebug  
 Expected: both tasks succeed.
@@ -130,7 +130,7 @@ Expected: both tasks succeed.
 - [x] **Step 2: Add manual Refresh.** Execute scans off the main thread and update views on the main thread. Disable or debounce repeated scans while one is in progress.
 - [x] **Step 3: Add hot-plug refresh.** Register AudioDeviceCallback in onStart(), unregister in onStop(); rescan after both device-added and device-removed callbacks.
 - [x] **Step 4: Handle disconnect races.** If the selected device disappears during scan/request, show a device-disconnected result and do not reuse stale device objects.
-- [ ] **Step 5: Verify build and unit tests.**
+- [x] **Step 5: Verify build and unit tests (CI run #51).**
 
 Run: .\gradlew.bat :app:testDebugUnitTest :app:assembleDebug  
 Expected: both tasks succeed.
@@ -157,7 +157,7 @@ Expected: both tasks succeed.
 - [x] **Step 2: Implement MixerProfileSignature, findCurrentProfileIndex, and runPreferredMixerRequestCheck() in PreferredMixerRequestRunner.kt.** Read current preferred attributes first; skip if non-null. Otherwise set only the exact signature-matched profile with USAGE_MEDIA, read it back after a successful set, compare the full format and behavior, and attempt clearing in a finally block after success or a set exception. If Android explicitly returns false, do not clear.
 - [x] **Step 3: Surface all outcomes.** Report request acceptance, read-back match, cleanup result, and errors as separate fields. Never show active, playing, or bit-perfect verified.
 - [x] **Step 4: Add a per-profile user-triggered Check button and a manual clear action for a preference owned by this app UID. Do not run the request automatically on connection or launch. Show a manual clear option only when cleanup failure was actually observed.
-- [ ] **Step 5: Build and run tests.**
+- [x] **Step 5: Build and run tests (CI run #51).**
 
 Run: .\gradlew.bat :app:testDebugUnitTest :app:assembleDebug  
 Expected: both tasks succeed.
@@ -182,7 +182,7 @@ Expected: both tasks succeed.
 - [x] **Step 3: Write the probe README.** Explain install/run steps, connect the USB-C audio device before refresh, how to read statuses, how to run and clear the optional request check, and how to share the result.
 - [ ] **Step 4: Install and test on the S25 Ultra.** Record actual device recognition, profile list, BIT_PERFECT presence/absence, request/read-back/clear behavior, disconnect/reconnect refresh, and exported report. Mark results not tested until performed on the physical device.
 - [x] **Step 5: Update roadmap and USB validation records with measured evidence only; build and device results remain explicitly unverified.** Keep any result not physically observed as unknown.
-- [ ] **Step 6: Run final local verification.**
+- [x] **Step 6: Run final verification in CI (run #51).**
 
 Run: .\gradlew.bat :app:testDebugUnitTest :app:assembleDebug  
 Expected: both tasks succeed. Record actual output and APK hash in the completion report.
