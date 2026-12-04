@@ -226,8 +226,8 @@ class MainActivity : Activity() {
                         profileIndex = profileIndex,
                         requestAccepted = null,
                         readBackMatched = null,
-                        cleared = false,
-                        message = "Request check failed: ${error.message ?: error.javaClass.simpleName}"
+                        cleared = null,
+                        message = "Request check failed before cleanup status could be established: ${error.message ?: error.javaClass.simpleName}"
                     )
                 }
                 val refreshed = runCatching { repository.scan() }
