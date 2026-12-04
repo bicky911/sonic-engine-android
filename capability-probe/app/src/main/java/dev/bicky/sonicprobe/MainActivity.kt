@@ -22,9 +22,10 @@ class MainActivity : Activity() {
     private lateinit var audioManager: AudioManager
     private lateinit var refreshButton: Button
     private lateinit var statusText: TextView
+    private lateinit var profileActions: LinearLayout
     private lateinit var reportText: TextView
 
-    private var scanInProgress = false
+    private var operationInProgress = false
     private var callbackRegistered = false
     private var latestSnapshot: CapabilitySnapshot? = null
     private var latestRequestResult: PreferenceProbeResult? = null
@@ -51,18 +52,15 @@ class MainActivity : Activity() {
             setPadding(24, 24, 24, 24)
         }
 
-        val heading = TextView(this).apply {
+        page.addView(TextView(this).apply {
             text = "Sonic Probe"
             textSize = 26f
-        }
-        page.addView(heading)
-
-        val description = TextView(this).apply {
+        })
+        page.addView(TextView(this).apply {
             text = "Android USB audio capability diagnostic"
             textSize = 14f
             setPadding(0, 4, 0, 16)
-        }
-        page.addView(description)
+        })
 
         refreshButton = Button(this).apply {
             text = "Refresh audio devices"
@@ -77,6 +75,11 @@ class MainActivity : Activity() {
         }
         page.addView(statusText)
 
+        profileActions = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        page.addView(profileActions)
+
         reportText = TextView(this).apply {
             textSize = 13f
             typeface = android.graphics.Typeface.MONOSPACE
@@ -88,11 +91,10 @@ class MainActivity : Activity() {
         }
         page.addView(reportText)
 
-        val scrollView = ScrollView(this).apply {
+        setContentView(ScrollView(this).apply {
             addView(page)
             isFillViewport = true
-        }
-        setContentView(scrollView)
+        })
     }
 
     override fun onStart() {
@@ -118,9 +120,9 @@ class MainActivity : Activity() {
     }
 
     private fun refresh() {
-        if (scanInProgress || isFinishing || isDestroyed) return
+        if (operationInProgress || isFinishing || isDestroyed) return
 
-        scanInProgress = true
+        operationInProgress = true
         refreshButton.isEnabled = false
         statusText.text = "Scanning connected audio outputs…"
 
@@ -128,22 +130,17 @@ class MainActivity : Activity() {
             worker.execute {
                 val result = runCatching { repository.scan() }
                 mainHandler.post {
-                    scanInProgress = false
+                    operationInProgress = false
                     if (isFinishing || isDestroyed) return@post
 
                     refreshButton.isEnabled = true
                     result.onSuccess { snapshot ->
                         latestSnapshot = snapshot
                         latestRequestResult = null
-                        val usbCount = snapshot.outputs.count { isUsbAudioOutputType(it.type) }
-                        statusText.text = if (usbCount == 0) {
-                            "Scan complete: Android did not identify a USB audio output."
-                        } else {
-                            "Scan complete: Android identified $usbCount USB audio output(s)."
-                        }
-                        reportText.text = formatCapabilityReport(snapshot)
+                        renderSnapshot(snapshot)
                     }.onFailure { error ->
                         latestSnapshot = null
+                        profileActions.removeAllViews()
                         statusText.text = "Audio capability scan failed."
                         reportText.text = buildString {
                             appendLine(error.javaClass.simpleName)
@@ -155,10 +152,148 @@ class MainActivity : Activity() {
                 }
             }
         } catch (error: RuntimeException) {
-            scanInProgress = false
+            operationInProgress = false
             refreshButton.isEnabled = true
             statusText.text = "Unable to schedule the audio scan."
             reportText.text = error.message ?: error.javaClass.simpleName
+        }
+    }
+
+    private fun renderSnapshot(snapshot: CapabilitySnapshot) {
+        val usbCount = snapshot.outputs.count { isUsbAudioOutputType(it.type) }
+        statusText.text = if (usbCount == 0) {
+            "Scan complete: Android did not identify a USB audio output."
+        } else {
+            "Scan complete: Android identified $usbCount USB audio output(s)."
+        }
+
+        profileActions.removeAllViews()
+        val profiles = snapshot.outputs
+            .filter { isUsbAudioOutputType(it.type) }
+            .flatMap { output -> output.mixerProfiles.map { output to it } }
+
+        if (profiles.isEmpty()) {
+            profileActions.addView(TextView(this).apply {
+                text = "No request-testable mixer profiles were returned for the connected USB outputs."
+                textSize = 13f
+                setPadding(0, 4, 0, 8)
+            })
+        } else {
+            profileActions.addView(TextView(this).apply {
+                text = "OPTIONAL REQUEST CHECK — does not play audio"
+                textSize = 14f
+                setPadding(0, 8, 0, 4)
+            })
+            profiles.forEach { (output, profile) ->
+                profileActions.addView(Button(this).apply {
+                    text = "Check profile ${profile.index + 1}: ${profile.sampleRate} Hz • " +
+                        "${formatAudioEncoding(profile.encoding)} • ${mixerBehaviorLabel(profile.behavior)}"
+                    setOnClickListener {
+                        runProfileCheck(output.id, profile.index)
+                    }
+                })
+            }
+        }
+
+        latestRequestResult?.takeIf { it.cleared == false }?.let { result ->
+            profileActions.addView(TextView(this).apply {
+                text = "WARNING: preference cleanup was not confirmed. Use manual clear."
+                textSize = 14f
+                setPadding(0, 8, 0, 4)
+            })
+            profileActions.addView(Button(this).apply {
+                text = "Try manual clear for device ${result.deviceId}"
+                setOnClickListener { runManualClear(result.deviceId) }
+            })
+        }
+
+        reportText.text = formatCapabilityReport(snapshot, latestRequestResult)
+    }
+
+    private fun runProfileCheck(deviceId: Int, profileIndex: Int) {
+        if (operationInProgress || isFinishing || isDestroyed) return
+        operationInProgress = true
+        refreshButton.isEnabled = false
+        statusText.text = "Checking the Android preference API; no audio will play…"
+
+        try {
+            worker.execute {
+                val requestResult = runCatching {
+                    repository.requestAndClearProfile(deviceId, profileIndex)
+                }.getOrElse { error ->
+                    PreferenceProbeResult(
+                        deviceId = deviceId,
+                        profileIndex = profileIndex,
+                        requestAccepted = null,
+                        readBackMatched = null,
+                        cleared = false,
+                        message = "Request check failed: ${error.message ?: error.javaClass.simpleName}"
+                    )
+                }
+                val refreshed = runCatching { repository.scan() }
+
+                mainHandler.post {
+                    operationInProgress = false
+                    if (isFinishing || isDestroyed) return@post
+                    refreshButton.isEnabled = true
+                    latestRequestResult = requestResult
+                    refreshed.onSuccess { latestSnapshot = it }
+                    val snapshot = latestSnapshot
+                    if (snapshot != null) {
+                        renderSnapshot(snapshot)
+                        statusText.text = "Request check finished: ${requestResult.message}"
+                    } else {
+                        statusText.text = "Request check finished, but a fresh device scan failed."
+                    }
+                }
+            }
+        } catch (error: RuntimeException) {
+            operationInProgress = false
+            refreshButton.isEnabled = true
+            statusText.text = "Unable to schedule the preference check."
+        }
+    }
+
+    private fun runManualClear(deviceId: Int) {
+        if (operationInProgress || isFinishing || isDestroyed) return
+        operationInProgress = true
+        refreshButton.isEnabled = false
+        statusText.text = "Attempting to clear the app's preferred mixer setting…"
+
+        try {
+            worker.execute {
+                val cleared = runCatching {
+                    repository.clearPreferredMixerPreference(deviceId)
+                }.getOrDefault(false)
+                val refreshed = runCatching { repository.scan() }
+
+                mainHandler.post {
+                    operationInProgress = false
+                    if (isFinishing || isDestroyed) return@post
+                    refreshButton.isEnabled = true
+                    latestRequestResult = latestRequestResult?.let { previous ->
+                        previous.copy(
+                            cleared = cleared,
+                            message = previous.message + if (cleared) {
+                                " Manual clear succeeded and read-back is empty."
+                            } else {
+                                " Manual clear was not confirmed."
+                            }
+                        )
+                    }
+                    refreshed.onSuccess { latestSnapshot = it }
+                    latestSnapshot?.let { renderSnapshot(it) }
+                    statusText.text = if (cleared) {
+                        "Manual clear succeeded and no preferred mixer setting remains."
+                    } else {
+                        "Manual clear was not confirmed. Reconnect the device and inspect the report."
+                    }
+                }
+            }
+        } catch (error: RuntimeException) {
+            operationInProgress = false
+            refreshButton.isEnabled = true
+            statusText.text = "Unable to schedule manual clear."
         }
     }
 }
