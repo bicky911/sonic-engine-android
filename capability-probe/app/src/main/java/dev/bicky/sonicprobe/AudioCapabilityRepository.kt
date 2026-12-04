@@ -152,11 +152,19 @@ class AudioCapabilityRepository(context: Context) {
                 .setUsage(AudioAttributes.USAGE_MEDIA)
                 .build()
             val devices = audioManager.getAudioDevicesForAttributes(mediaAttributes)
-            MediaRouteResult(
-                deviceIds = devices.map { it.id },
-                querySucceeded = true,
-                status = "Queried successfully; ${devices.size} device(s) returned"
-            )
+            if (devices.isEmpty()) {
+                MediaRouteResult(
+                    deviceIds = emptyList(),
+                    querySucceeded = false,
+                    status = "INCONCLUSIVE: Android returned an empty list; the API documents this for a request issue."
+                )
+            } else {
+                MediaRouteResult(
+                    deviceIds = devices.map { it.id },
+                    querySucceeded = true,
+                    status = "Queried successfully; ${devices.size} device(s) returned"
+                )
+            }
         } catch (error: RuntimeException) {
             MediaRouteResult(
                 deviceIds = emptyList(),
