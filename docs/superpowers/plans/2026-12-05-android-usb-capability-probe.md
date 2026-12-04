@@ -13,7 +13,7 @@
 ## Global Constraints
 
 - Target device: Samsung Galaxy S25 Ultra SM-S938B, Android 16 / One UI 9.
-- Android mixer-attribute APIs are runtime-gated at API 34; media-routing lookup is runtime-gated at API 31.
+- Android mixer-attribute APIs are runtime-gated at API 34; media-routing lookup is runtime-gated at API 33.
 - Minimum SDK is 26; compileSdk and targetSdk are 36.
 - Use AudioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS) for connected outputs.
 - Query USB output types TYPE_USB_DEVICE, TYPE_USB_HEADSET, and TYPE_USB_ACCESSORY.
@@ -70,13 +70,13 @@ Expected: BUILD SUCCESSFUL; APK at app/build/outputs/apk/debug/app-debug.apk.
 
 **Interfaces:**
 - MixerProfileReport(index: Int, sampleRate: Int, encoding: Int, channelMask: Int, channelIndexMask: Int, behavior: Int)
-- OutputDeviceReport(id: Int, name: String, type: Int, sampleRates: List<Int>, sampleRatesArbitrary: Boolean, encodings: List<Int>, encodingsArbitrary: Boolean, channelCounts: List<Int>, mediaRoute: Boolean, mixerQueryStatus: String, mixerProfiles: List<MixerProfileReport>)
+- OutputDeviceReport(id: Int, name: String, type: Int, sampleRates: List<Int>, sampleRatesArbitrary: Boolean, encodings: List<Int>, encodingsArbitrary: Boolean, channelCounts: List<Int>, channelCountsArbitrary: Boolean, channelMasks: List<Int>, channelMasksArbitrary: Boolean, channelIndexMasks: List<Int>, channelIndexMasksArbitrary: Boolean, mediaRoute: Boolean, mixerQueryStatus: String, mixerProfiles: List<MixerProfileReport>)
 - CapabilitySnapshot(capturedAtEpochMillis: Long, manufacturer: String, model: String, androidRelease: String, apiLevel: Int, buildDisplay: String, mediaRouteLookupAvailable: Boolean, mediaRouteDeviceIds: List<Int>, outputs: List<OutputDeviceReport>)
 - PreferenceProbeResult(deviceId: Int, profileIndex: Int, requestAccepted: Boolean?, readBackMatched: Boolean?, cleared: Boolean?, message: String)
 - mixerBehaviorLabel(value: Int): String
 - formatCapabilityReport(snapshot: CapabilitySnapshot, requestResult: PreferenceProbeResult? = null): String
 
-- [ ] **Step 1: Write formatter tests.** Cover DEFAULT (0), BIT_PERFECT (1), unknown mixer behavior, unknown encoding retention, empty sample-rate/encoding arrays displayed as arbitrary/not enumerated, empty channel counts displayed as not reported, API < 34 distinct from an empty profile result, and explicit active-stream-not-tested / bit-perfect-verification-not-performed text.
+- [ ] **Step 1: Write formatter tests.** Cover DEFAULT (0), BIT_PERFECT (1), unknown mixer behavior, unknown encoding retention, empty sample-rate/encoding arrays displayed as arbitrary/not enumerated, empty channel counts/masks displayed as arbitrary, API < 33 route lookup and API < 34 mixer profile query are independently distinguished from empty results, and explicit active-stream-not-tested / bit-perfect-verification-not-performed text.
 - [ ] **Step 2: Run the focused test and confirm failure.**
 
 Run: .\gradlew.bat :app:testDebugUnitTest --tests dev.bicky.sonicprobe.AudioCapabilityFormatterTest  
@@ -103,7 +103,7 @@ Expected: PASS.
 
 - [ ] **Step 1: Enumerate connected outputs.** Call AudioManager.getDevices(GET_DEVICES_OUTPUTS); record every output in the snapshot and identify USB device/accessory/headset types without discarding non-USB outputs.
 - [ ] **Step 2: Capture device-reported capability arrays.** Record sample rates, encodings, and channel counts. Treat empty sample-rate and encoding arrays according to Android documentation; do not treat them as no support.
-- [ ] **Step 3: Query the framework media route on API 31+.** Call getAudioDevicesForAttributes(AudioAttributes.Builder().setUsage(USAGE_MEDIA).build()); mark matching output IDs as media-route results. Below API 31, mark the lookup unavailable rather than empty.
+- [ ] **Step 3: Query the framework media route on API 31+.** Call getAudioDevicesForAttributes(AudioAttributes.Builder().setUsage(USAGE_MEDIA).build()); mark matching output IDs as media-route results. Below API 33, mark the lookup unavailable rather than empty.
 - [ ] **Step 4: Query preferred mixer profiles on API 34+.** For each USB output, call getSupportedMixerAttributes(device); map every returned AudioFormat field and behavior into MixerProfileReport. Catch per-device runtime errors and surface them in mixerQueryStatus. Below API 34 mark the API unavailable.
 - [ ] **Step 5: Capture build metadata.** Include manufacturer, model, Android release, SDK level, build display, and capture time. Do not read serials or device addresses.
 - [ ] **Step 6: Keep Android framework calls inside this repository; keep pure value rendering in the formatter tested in Task 2.**
