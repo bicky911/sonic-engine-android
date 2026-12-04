@@ -44,7 +44,7 @@ The app must distinguish:
 - **Device-reported capabilities:** values from AudioDeviceInfo; these are Android framework reports, not a raw descriptor dump.
 - **Mixer profiles exposed:** entries returned by getSupportedMixerAttributes() on API 34+.
 - **Media routing result:** the device(s) returned by getAudioDevicesForAttributes(USAGE_MEDIA) on API 33+. This is a framework routing query for that usage, not proof that this app has an active stream.
-- **Media route query status:** distinguish API unavailable, successful query (including an empty result), and query failure. If the query fails, per-output route status is unknown rather than no.
+- **Media route query status:** distinguish API unavailable, a non-empty route result, an empty result, and an exception. Android documents an empty list as an issue with the request, so an empty result is inconclusive, not proof that no route exists. If the query is empty or throws, per-output route status is unknown rather than no.
 - **Request accepted:** boolean result from setPreferredMixerAttributes().
 - **Request read-back:** whether getPreferredMixerAttributes() returns the selected configuration.
 - **Preference cleared:** result from clearPreferredMixerAttributes() after the optional request check.
