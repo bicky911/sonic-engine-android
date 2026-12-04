@@ -56,17 +56,26 @@ class AudioCapabilityFormatterTest {
     }
 
     @Test
-    fun mediaRouteApiUnavailableIsDifferentFromAnEmptyRouteResult() {
+    fun mediaRouteEmptyResultIsNotTreatedAsConfirmedNoRoute() {
         val oldApiReport = formatCapabilityReport(
             sampleSnapshot(apiLevel = 32, mediaRouteLookupAvailable = false)
         )
         val emptyRouteReport = formatCapabilityReport(
-            sampleSnapshot(apiLevel = 33, mediaRouteLookupAvailable = true, mediaRouteDeviceIds = emptyList())
+            sampleSnapshot(
+                outputs = listOf(sampleOutput()),
+                apiLevel = 33,
+                mediaRouteLookupAvailable = true,
+                mediaRouteDeviceIds = emptyList(),
+                mediaRouteQueryStatus = "INCONCLUSIVE: Android returned an empty list"
+            )
         )
 
         assertTrue(oldApiReport.contains("Media route lookup: unavailable (requires API 33+)"))
         assertTrue(emptyRouteReport.contains("Media route lookup: available"))
-        assertTrue(emptyRouteReport.contains("Media route device IDs: none returned"))
+        assertTrue(emptyRouteReport.contains("Media route query: INCONCLUSIVE"))
+        assertTrue(emptyRouteReport.contains("Media route device IDs: not available (route query inconclusive)"))
+        assertTrue(emptyRouteReport.contains("Media route for USAGE_MEDIA: unknown (query inconclusive)"))
+        assertFalse(emptyRouteReport.contains("Media route for USAGE_MEDIA: no"))
     }
 
     @Test
