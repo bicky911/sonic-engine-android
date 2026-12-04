@@ -36,15 +36,17 @@ adb install -r .\app\build\outputs\apk\debug\app-debug.apk
 4. If profiles are present, a separate **Check profile** button is shown for each. It does not start playback. It checks the preferred-mixer API request, reads the preference back, and attempts to clear it.
 5. Use **Share diagnostic report** to send the plain-text report back for analysis. You do not need to grant storage or network permission.
 
-If Android reports a cleanup failure, the screen exposes a **Try manual clear** action. Use it, then refresh and share the updated report.
+If Android reports a cleanup failure, the screen exposes a **Try manual clear** action. Use it, then refresh and share the updated report. The request check is temporary but does change this app's preferred mixer setting until it is cleared; do not dismiss the app before the check has completed.
 
 ## Reading the results
+
+- The API 33+ media-route query reports devices Android anticipates for `USAGE_MEDIA`. It is not a live route measurement for this app. An empty list is inconclusive because Android documents it as an issue with the request; a thrown query is also inconclusive.
 
 - **USB audio output: yes** means Android classified that output as a USB device/headset/accessory.
 - **API unavailable** means the current Android API level does not provide that query. It does not prove that the DAC lacks the feature.
 - **No mixer profiles returned** means the framework API returned an empty profile list for that output. This is not a raw USB descriptor report and does not prove the hardware supports no formats.
 - **DEFAULT** and **BIT_PERFECT** are the mixer behaviors Android exposed for a returned profile.
-- **Request accepted / read-back matched / preference cleared** are separate results. They describe the configuration API, not a playing stream.
+- **Request accepted / read-back matched / preference cleared** are separate results. The preference belongs to this app UID and applies when this app later plays media to that device. The probe does not start playback.
 
 ## Important limits
 
