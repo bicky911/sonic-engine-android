@@ -1,7 +1,6 @@
 package dev.bicky.sonicprobe
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -51,7 +50,7 @@ class PreferredMixerRequestRunnerTest {
         assertEquals(true, result.requestAccepted)
         assertEquals(true, result.readBackMatched)
         assertEquals(true, result.cleared)
-        assertNull(access.preferred)
+        assertNull(access.currentPreference)
     }
 
     @Test
@@ -73,7 +72,7 @@ class PreferredMixerRequestRunnerTest {
         val result = runPreferredMixerRequestCheck(7, 2, requested, access)
 
         assertEquals(true, result.requestAccepted)
-        assertFalse(result.cleared == true)
+        assertEquals(false, result.cleared)
         assertTrue(result.message.contains("manual clear"))
     }
 
@@ -98,26 +97,24 @@ class PreferredMixerRequestRunnerTest {
     ) : MixerPreferenceAccess {
         var setCalls = 0
         var clearCalls = 0
-        private var setCount = 0
+        var currentPreference: MixerProfileSignature? = preferred
 
-        override fun getPreferred(): MixerProfileSignature? =
-            if (setCount > 0 && readBackValue != null) readBackValue else preferred
+        override fun getPreferred(): MixerProfileSignature? = currentPreference
 
         override fun setPreferred(): Boolean {
             setCalls += 1
             if (throwOnSet) throw IllegalStateException("injected set failure")
-            setCount += 1
-            if (setAccepted) preferred = readBackValue ?: requestedForTest
+            if (setAccepted) currentPreference = readBackValue ?: requestedSignature
             return setAccepted
         }
 
         override fun clearPreferred(): Boolean {
             clearCalls += 1
-            if (clearAccepted) preferred = null
+            if (clearAccepted) currentPreference = null
             return clearAccepted
         }
 
-        private val requestedForTest: MixerProfileSignature
+        private val requestedSignature: MixerProfileSignature
             get() = MixerProfileSignature(96000, 2, 3, 0, 1)
     }
 }
