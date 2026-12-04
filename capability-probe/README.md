@@ -57,3 +57,15 @@ A returned `BIT_PERFECT` profile is not proof that the phone used it for playbac
 ## Privacy
 
 The app requests no Internet, storage, microphone, or USB Host permission. The report includes only general build information, Android-reported output names/types, temporary Android audio-device IDs, capability values, and request-check results. It does not read USB serial numbers, hardware addresses, IMEI, media filenames, or audio content. Review the report before sharing it publicly.
+
+
+## Verified CI build
+
+GitHub Actions run #51 completed successfully on 2026-12-05. The unit tests and debug APK assembly passed using Android SDK Platform 36, Build Tools 36.0.0, JDK 17, AGP 9.5.3 and Gradle 9.6.0.
+
+The uploaded artifact is available from [GitHub Actions run #51](https://github.com/bicky911/sonic-engine-android/actions/runs/47446887459). It contains `app-debug.apk`.
+
+- Artifact ZIP SHA-256: `74ea1e04e5a72c8d124ce45c220cacfda89f46b87becef996a4e538f47a837dc`
+- APK SHA-256: `516ea389bb7f1c90321e4b9ffd63a5554746714e55f4cfda9d658a312588a857`
+
+CI success validates compilation and unit tests only. The app has not yet been tested on the physical S25 Ultra.
