@@ -75,7 +75,7 @@ The connected USB-C audio device is also unidentified. Its VID/PID, UAC revision
 1. Build a small capability probe, not a polished player.
 2. On the S25 Ultra with the actual USB-C audio device connected, enumerate output devices and query `getSupportedMixerAttributes()`.
 3. Record every returned `AudioFormat` and mixer behavior, especially whether `BIT_PERFECT` appears.
-4. Request only a configuration returned by the phone; record the return value and preferred-attributes callback/readback.
+4. In the diagnostic probe, make the request only after explicit user action; record the return value, read-back, and cleanup result. The probe does not play a stream or observe an active stream route.
 5. Test ordinary Android USB playback and preferred-mixer playback separately. Do not infer bit-perfect output from a DAC's sample-rate display.
 6. Only if the official route is inadequate, run a bounded native feasibility spike using the Android-granted file descriptor. Confirm interface claim, isochronous OUT submissions, per-packet completion status, sustained transfer, disconnect handling, and impact on other system audio.
 7. Do not import or copy another application's implementation. Any native dependency requires an independent maintenance, security, and license review.
