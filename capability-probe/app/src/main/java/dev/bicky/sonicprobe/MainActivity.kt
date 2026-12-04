@@ -28,6 +28,7 @@ class MainActivity : Activity() {
     private lateinit var reportText: TextView
 
     private var operationInProgress = false
+    private var refreshPending = false
     private var callbackRegistered = false
     private var latestSnapshot: CapabilitySnapshot? = null
     private var latestRequestResult: PreferenceProbeResult? = null
@@ -129,7 +130,11 @@ class MainActivity : Activity() {
     }
 
     private fun refresh() {
-        if (operationInProgress || isFinishing || isDestroyed) return
+        if (operationInProgress) {
+            refreshPending = true
+            return
+        }
+        if (isFinishing || isDestroyed) return
 
         operationInProgress = true
         refreshButton.isEnabled = false
@@ -160,6 +165,7 @@ class MainActivity : Activity() {
                             appendLine("No capability conclusion was produced.")
                         }
                     }
+                    runPendingRefresh()
                 }
             }
         } catch (error: RuntimeException) {
@@ -257,12 +263,20 @@ class MainActivity : Activity() {
                     } else {
                         statusText.text = "Request check finished, but a fresh device scan failed."
                     }
+                    runPendingRefresh()
                 }
             }
         } catch (error: RuntimeException) {
             operationInProgress = false
             refreshButton.isEnabled = true
             statusText.text = "Unable to schedule the preference check."
+        }
+    }
+
+    private fun runPendingRefresh() {
+        if (refreshPending && !operationInProgress && !isFinishing && !isDestroyed) {
+            refreshPending = false
+            refresh()
         }
     }
 
@@ -313,6 +327,7 @@ class MainActivity : Activity() {
                     } else {
                         "Manual clear was not confirmed. Reconnect the device and inspect the report."
                     }
+                    runPendingRefresh()
                 }
             }
         } catch (error: RuntimeException) {
