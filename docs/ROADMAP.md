@@ -20,14 +20,15 @@ This roadmap is staged by technical risk. Later phases are not promised until ea
 ## Phase 1 — output capability proof-of-concept
 
 **Implementation design and task plan:** docs/superpowers/specs/2026-12-05-android-usb-capability-probe-design.md and docs/superpowers/plans/2026-12-05-android-usb-capability-probe.md.
-- [ ] Create a minimal Android project and build configuration.
-- [ ] Implement safe USB output enumeration and device identification.
-- [ ] Query and display supported mixer attributes from the actual S25 Ultra.
-- [ ] Request a supported format and observe acceptance, callbacks, and route state.
-- [ ] Determine whether the Audio HAL exposes `BIT_PERFECT`.
+- [x] Create the minimal Android project, Gradle wrapper, and CI workflow (build still unverified).
+- [x] Implement Android output enumeration, USB classification, and capability reporting.
+- [x] Implement API 34+ mixer-profile query and display.
+- [x] Implement explicit preferred-profile request/read-back/cleanup controls (hardware behavior still unverified).
+- [ ] Determine whether the Audio HAL exposes `BIT_PERFECT` on the S25 Ultra.
 - [ ] Run sample/transport validation; record the limits of available verification.
 - [ ] Only if necessary, run a separately bounded native isochronous transport experiment.
 - [ ] Record evidence and platform/native go-no-go decisions.
+- [ ] Run the build and unit tests in CI or on the Windows development PC.
 
 **Exit:** repeatable proof of the supported output route(s), or a documented limitation/no-go.
 
