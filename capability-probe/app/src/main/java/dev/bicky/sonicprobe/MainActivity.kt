@@ -189,7 +189,7 @@ class MainActivity : Activity() {
                     text = "Check profile ${profile.index + 1}: ${profile.sampleRate} Hz • " +
                         "${formatAudioEncoding(profile.encoding)} • ${mixerBehaviorLabel(profile.behavior)}"
                     setOnClickListener {
-                        runProfileCheck(output.id, profile.index)
+                        runProfileCheck(output.id, MixerProfileSignature.from(profile))
                     }
                 })
             }
@@ -210,7 +210,7 @@ class MainActivity : Activity() {
         reportText.text = formatCapabilityReport(snapshot, latestRequestResult)
     }
 
-    private fun runProfileCheck(deviceId: Int, profileIndex: Int) {
+    private fun runProfileCheck(deviceId: Int, expectedProfile: MixerProfileSignature) {
         if (operationInProgress || isFinishing || isDestroyed) return
         operationInProgress = true
         refreshButton.isEnabled = false
@@ -219,11 +219,11 @@ class MainActivity : Activity() {
         try {
             worker.execute {
                 val requestResult = runCatching {
-                    repository.requestAndClearProfile(deviceId, profileIndex)
+                    repository.requestAndClearProfile(deviceId, expectedProfile)
                 }.getOrElse { error ->
                     PreferenceProbeResult(
                         deviceId = deviceId,
-                        profileIndex = profileIndex,
+                        profileIndex = -1,
                         requestAccepted = null,
                         readBackMatched = null,
                         cleared = null,
