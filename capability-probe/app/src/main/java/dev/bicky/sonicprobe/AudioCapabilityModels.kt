@@ -23,7 +23,7 @@ data class OutputDeviceReport(
     val channelMasksArbitrary: Boolean,
     val channelIndexMasks: List<Int>,
     val channelIndexMasksArbitrary: Boolean,
-    val mediaRoute: Boolean,
+    val mediaRoute: Boolean?,
     val mixerQueryStatus: String,
     val mixerProfiles: List<MixerProfileReport>
 )
@@ -37,6 +37,7 @@ data class CapabilitySnapshot(
     val buildDisplay: String,
     val mediaRouteLookupAvailable: Boolean,
     val mediaRouteDeviceIds: List<Int>,
+    val mediaRouteQueryStatus: String,
     val outputs: List<OutputDeviceReport>
 )
 

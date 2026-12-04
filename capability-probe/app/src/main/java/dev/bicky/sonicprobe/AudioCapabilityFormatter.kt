@@ -51,10 +51,13 @@ fun formatCapabilityReport(
 
         if (snapshot.mediaRouteLookupAvailable) {
             appendLine("Media route lookup: available")
-            appendLine(
-                "Media route device IDs: " +
-                    (snapshot.mediaRouteDeviceIds.takeIf { it.isNotEmpty() }?.joinToString() ?: "none returned")
-            )
+            appendLine("Media route query: ${snapshot.mediaRouteQueryStatus}")
+            val routeIds = if (snapshot.mediaRouteQueryStatus.startsWith("ERROR")) {
+                "not available (query failed)"
+            } else {
+                snapshot.mediaRouteDeviceIds.takeIf { it.isNotEmpty() }?.joinToString() ?: "none returned"
+            }
+            appendLine("Media route device IDs: $routeIds")
         } else {
             appendLine("Media route lookup: unavailable (requires API 33+)")
         }
@@ -65,12 +68,19 @@ fun formatCapabilityReport(
         } else {
             appendLine("CONNECTED OUTPUTS")
             snapshot.outputs.forEachIndexed { index, output ->
+                val routeLabel = when {
+                    !snapshot.mediaRouteLookupAvailable -> "unavailable (requires API 33+)"
+                    snapshot.mediaRouteQueryStatus.startsWith("ERROR") -> "unknown (query failed)"
+                    output.mediaRoute == true -> "yes"
+                    output.mediaRoute == false -> "no"
+                    else -> "unknown"
+                }
                 appendLine()
                 appendLine("Output ${index + 1}: ${output.name}")
                 appendLine("  Android device ID: ${output.id}")
                 appendLine("  Android type: ${output.type}")
                 appendLine("  USB audio output: ${if (isUsbAudioOutputType(output.type)) "yes" else "no"}")
-                appendLine("  Media route for USAGE_MEDIA: ${if (output.mediaRoute) "yes" else "no"}")
+                appendLine("  Media route for USAGE_MEDIA: $routeLabel")
                 appendLine("  Sample rates: ${formatCapabilityValues(output.sampleRates, output.sampleRatesArbitrary) { "${it} Hz" }}")
                 appendLine("  Encodings: ${formatCapabilityValues(output.encodings, output.encodingsArbitrary, ::formatAudioEncoding)}")
                 appendLine("  Channel counts: ${formatCapabilityValues(output.channelCounts, output.channelCountsArbitrary)}")
