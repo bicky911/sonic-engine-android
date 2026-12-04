@@ -70,6 +70,21 @@ class AudioCapabilityFormatterTest {
     }
 
     @Test
+    fun mediaRouteQueryFailureIsNotPresentedAsAnEmptyRoute() {
+        val report = formatCapabilityReport(
+            sampleSnapshot(
+                apiLevel = 33,
+                mediaRouteLookupAvailable = true,
+                mediaRouteDeviceIds = emptyList(),
+                mediaRouteQueryStatus = "ERROR: query failed"
+            )
+        )
+
+        assertTrue(report.contains("Media route query: ERROR: query failed"))
+        assertFalse(report.contains("Media route device IDs: none returned"))
+    }
+
+    @Test
     fun mixerQueryUnavailableIsDifferentFromAnEmptyProfileList() {
         val oldApi = sampleOutput(mixerQueryStatus = "API unavailable (requires API 34+)")
         val noProfiles = sampleOutput(mixerQueryStatus = "Queried; Android returned no mixer profiles")
@@ -92,7 +107,8 @@ class AudioCapabilityFormatterTest {
         outputs: List<OutputDeviceReport> = emptyList(),
         apiLevel: Int = 34,
         mediaRouteLookupAvailable: Boolean = true,
-        mediaRouteDeviceIds: List<Int> = emptyList()
+        mediaRouteDeviceIds: List<Int> = emptyList(),
+        mediaRouteQueryStatus: String = "Queried successfully"
     ) = CapabilitySnapshot(
         capturedAtEpochMillis = 1_796_443_200_000L,
         manufacturer = "Samsung",
@@ -102,6 +118,7 @@ class AudioCapabilityFormatterTest {
         buildDisplay = "test-build",
         mediaRouteLookupAvailable = mediaRouteLookupAvailable,
         mediaRouteDeviceIds = mediaRouteDeviceIds,
+        mediaRouteQueryStatus = mediaRouteQueryStatus,
         outputs = outputs
     )
 
