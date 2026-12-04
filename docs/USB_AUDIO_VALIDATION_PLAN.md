@@ -22,7 +22,7 @@ A minimal capability probe must:
 6. Record the boolean result of `setPreferredMixerAttributes()`, preferred-mixer callback/readback, and actual routed output device.
 7. Clear the preferred configuration when playback ends or the route changes.
 
-The API requires `MODIFY_AUDIO_SETTINGS`. A successful return means the request was accepted; it does not prove sample-for-sample output at the physical DAC. The bit-perfect behavior is optional and vendor-dependent.
+The API requires `MODIFY_AUDIO_SETTINGS`. A successful return means the request was accepted; it does not prove an active stream or sample-for-sample output at the physical DAC. The bit-perfect behavior is optional and vendor-dependent.
 
 ### Track A outcomes
 - **Supported:** The phone exposes a matching `BIT_PERFECT` configuration and accepts it. Continue to independent output validation.
