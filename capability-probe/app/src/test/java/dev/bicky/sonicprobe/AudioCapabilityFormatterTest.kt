@@ -82,6 +82,7 @@ class AudioCapabilityFormatterTest {
     fun mediaRouteQueryFailureIsNotPresentedAsAnEmptyRoute() {
         val report = formatCapabilityReport(
             sampleSnapshot(
+                outputs = listOf(sampleOutput()),
                 apiLevel = 33,
                 mediaRouteLookupAvailable = true,
                 mediaRouteDeviceIds = emptyList(),
