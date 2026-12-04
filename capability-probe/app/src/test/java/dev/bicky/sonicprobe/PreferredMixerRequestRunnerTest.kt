@@ -31,7 +31,7 @@ class PreferredMixerRequestRunnerTest {
     @Test
     fun existingPreferenceIsNeverOverwrittenOrCleared() {
         val existing = requested.copy(sampleRate = 48000)
-        val access = FakeAccess(preferred = existing)
+        val access = FakeAccess(initialPreference = existing)
 
         val result = runPreferredMixerRequestCheck(7, 2, requested, access)
 
@@ -103,7 +103,7 @@ class PreferredMixerRequestRunnerTest {
     }
 
     private class FakeAccess(
-        var preferred: MixerProfileSignature? = null,
+        initialPreference: MixerProfileSignature? = null,
         private val setAccepted: Boolean = true,
         private val readBackValue: MixerProfileSignature? = null,
         private val clearAccepted: Boolean = true,
@@ -111,7 +111,7 @@ class PreferredMixerRequestRunnerTest {
     ) : MixerPreferenceAccess {
         var setCalls = 0
         var clearCalls = 0
-        var currentPreference: MixerProfileSignature? = preferred
+        var currentPreference: MixerProfileSignature? = initialPreference
 
         override fun getPreferred(): MixerProfileSignature? = currentPreference
 
