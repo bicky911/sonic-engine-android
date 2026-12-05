@@ -2,16 +2,16 @@
 
 **Research date:** 2026-12-05  
 **Target:** Samsung Galaxy S25 Ultra SM-S938B, Android 17 / API 37 (per the user's latest device report)  
-**Status:** Android framework capability results have been collected on the target phone. A read-only USB descriptor inspection path is being implemented in Sonic Probe; that new USB Host flow has not yet been exercised on the phone. No playback or bit-perfect sample validation has been performed.
+**Status:** Framework capability results and a UAC1 DAC descriptor profile have been collected on the target phone. A third-party app reports sustained native/libusb playback on this exact phone/DAC combination. Sonic's own USB permission flow, transport, and sample-identity verification remain untested.
 
 ## Executive result
 
 There are two distinct routes worth evaluating:
 
 1. **Android's official USB audio path with preferred mixer attributes.** This was exercised at the framework-configuration level on the S25 Ultra. The connected USB audio output exposed only `DEFAULT` mixer behaviors; no `BIT_PERFECT` profile was returned in the supplied report.
-2. **A native direct-USB path.** Android's public `UsbRequest` API does not expose isochronous transfers. A native libusb hand-off using an Android-granted file descriptor is documented, so further feasibility research is possible, but it is not proof that an ordinary app can sustain isochronous audio streaming on this Samsung firmware.
+2. **A native direct-USB path.** Android's public `UsbRequest` API does not expose isochronous transfers. A third-party app has now reported sustained libusb isochronous playback on this S25 Ultra with a known UAC1 DAC. That is concrete reference-device evidence that the native route can work here, although Sonic's own implementation and sample accuracy remain unverified.
 
-The immediate next step is to identify the actual DAC/headphone hardware by inspecting its USB descriptors. The inexpensive connected device is a baseline, not a substitute for testing the separate DAC the user plans to buy.
+The immediate next step is to reproduce the reference DAC's UAC1 streaming mode in Sonic's own engine, including rate control, 1 ms packet scheduling, disconnect recovery, and safe hand-back to Android.
 
 ## Findings
 
@@ -49,7 +49,7 @@ A first-pass descriptor scan can identify:
 
 For an AudioStreaming interface, an isochronous OUT endpoint is a *candidate* playback data endpoint. It is not evidence that an application can select the corresponding alternate setting, negotiate the device clock, maintain feedback, or deliver a stable stream.
 
-The present descriptor parser does not issue USB Audio Class control transfers. It therefore does not query UAC clock-source ranges or dynamic sample-rate controls. Endpoint packet size alone must not be interpreted as a complete sample-rate list.
+The Sonic Probe parser now reads UAC1 AudioStreaming General descriptors, Type I PCM format descriptors with discrete sample rates, and Feature Unit master controls. It still does not issue USB Audio Class control transfers. Runtime sample-rate setting, device volume/mute control requests, and sustained endpoint transfers remain separate operations. Endpoint packet size alone must not be interpreted as a complete sample-rate list.
 
 Sources:
 - https://www.usb.org/document-library/audio-devices-rev-20-and-adopters-agreement
@@ -127,20 +127,21 @@ Sources:
 
 ## Recommended engineering order
 
-1. Complete the read-only USB descriptor inspection in Sonic Probe.
-2. Capture and identify the inexpensive baseline USB headphone's VID/PID, UAC revision, AudioControl/AudioStreaming interfaces, alternate settings, and endpoint topology.
-3. Repeat the same report with the new DAC after it arrives. Treat its advertised rates as vendor claims until supported by descriptors, class controls, and playback tests.
-4. Compare the USB identity/topology with Android's framework mixer profile report.
-5. If the official route remains limited and device evidence warrants it, run a bounded native feasibility spike using the Android-granted file descriptor.
-6. For any native spike, verify isochronous OUT submissions, per-packet completion status, sustained transfer, device disconnect/reconnect, clock/feedback behavior, and impact on other system audio.
-7. Do not build the full production audio engine until the chosen output path has passed a real-device feasibility test.
+1. Run the new UAC1 descriptor parser fixture in CI and verify the result matches the supplied 0x3654:0x5678 descriptor dump.
+2. Implement a bounded native POC for UAC1 synchronous isochronous OUT, covering interface 1 alt settings 1/2, 44.1/48 kHz sampling-frequency control, and 16/24-bit stereo PCM.
+3. Use SOF-synchronous packet pacing: 48 samples per 1 ms at 48 kHz; at 44.1 kHz, distribute 44/45-sample packets with an exact long-term average. Confirm exact requirements against UAC1 before implementation.
+4. Verify per-packet completion status, sustained output, underrun/error counters, and safe hot-unplug/reconnect behavior.
+5. Test DAC volume/mute control and safe restoration of prior device state.
+6. Reproduce the same behavior in Sonic on the S25 Ultra and this DAC; then test a second Android device and at least one different UAC implementation.
+7. Trace dithering and processing so format-matched output is not labelled bit-perfect unless sample identity is adequately established.
 
 ## Current conclusion
 
 - **Go:** continue with read-only USB descriptor identification.
 - **Measured limitation:** the current S25 Ultra report exposed only `DEFAULT` preferred-mixer profiles for the tested cheap USB audio device; no `BIT_PERFECT` profile was returned.
-- **Conditional research:** native direct USB remains technically plausible but unproven; do not assume libusb solves Android isochronous streaming.
-- **No claim:** there is still no demonstrated active stream, direct USB playback, or bit-perfect sample identity on this phone.
+- **Reference-device evidence:** a third-party app reports direct/libusb isochronous playback on the S25 Ultra with the identified UAC1 DAC; Sonic's own implementation remains unverified.
+- **Go:** build a bounded native UAC1 transport POC against this descriptor profile.
+- **No bit-perfect claim:** the third-party `app.log` labels matching-format sessions bit-perfect while `usbaudio.log` also says dithered. No independent sample-identity measurement was supplied.
 
 
 ### 6. Real UAC1 DAC and direct-USB playback report (2026-12-05)
