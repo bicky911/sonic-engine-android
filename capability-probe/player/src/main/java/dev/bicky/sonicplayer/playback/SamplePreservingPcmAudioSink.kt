@@ -918,7 +918,10 @@ class SamplePreservingPcmAudioSink(
         output.setVolume(volume)
         output.setPlaybackParameters(playbackParameters)
         playerId?.let(output::setPlayerId)
-        output.setPreferredDevice(preferredDevice)
+        // Do not clear a provider-selected fallback device when ExoPlayer has
+        // not supplied an explicit preference. The USB-aware provider may
+        // have selected a connected DAC itself.
+        preferredDevice?.let(output::setPreferredDevice)
         if (auxEffectInfo.effectId != AuxEffectInfo.NO_AUX_EFFECT_ID) {
             output.attachAuxEffect(auxEffectInfo.effectId)
             output.setAuxEffectSendLevel(auxEffectInfo.sendLevel)
