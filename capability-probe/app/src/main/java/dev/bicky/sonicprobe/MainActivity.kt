@@ -373,9 +373,9 @@ class MainActivity : Activity() {
             usbRepository.requestPermission(device, pendingIntent)
         } catch (error: RuntimeException) {
             pendingUsbDevice = null
+            renderUsbDevices()
             usbStatusText.text = "Could not request USB permission: " +
                 (error.message ?: error.javaClass.simpleName)
-            renderUsbDevices()
         }
     }
 
@@ -422,9 +422,9 @@ class MainActivity : Activity() {
         } catch (error: RuntimeException) {
             operationInProgress = false
             refreshButton.isEnabled = true
+            renderUsbDevices()
             usbStatusText.text = "Could not schedule USB inspection: " +
                 (error.message ?: error.javaClass.simpleName)
-            renderUsbDevices()
         }
     }
 
