@@ -35,7 +35,7 @@ Deliver basic local music playback for Android users before requiring any partic
 
 This checkpoint sends decoded audio through Media3 and Android's standard audio path. Android controls routing to the currently selected speaker, wired output, Bluetooth device, or recognized USB DAC. It does not claim that the stream bypasses Android mixing, that the DAC receives the source samples unchanged, or that an accepted mixer configuration proves bit-perfect playback.
 
-The USB diagnostic module is not itself a playback backend. A custom direct-USB output path will need to accept decoded PCM through a narrow engine interface, implement UAC clock/format/endpoint handling and isochronous transport, and prove disconnect/recovery behavior. It will remain optional so ordinary users can play music without it.
+The USB diagnostic module is not itself a playback backend. The player module now contains a pure UAC1 synchronous packet planner, tested against the reference DAC's 44.1/48 kHz stereo PCM16/PCM24 profile. It calculates PCM frames and payload sizes per millisecond but performs no USB I/O. A custom direct-USB output path will still need UAC1 sampling-frequency control, interface/alternate-setting selection, native isochronous transfers, packet-completion handling, volume/mute controls, and disconnect/recovery. It will remain optional so ordinary users can play music without it.
 
 ## Deliberate exclusions from this first checkpoint
 
