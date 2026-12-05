@@ -99,4 +99,31 @@ class AndroidPcmFormatMapperTest {
             )
         )
     }
+    @Test
+    fun mapsFivePointOneAndSevenPointOneLayoutsExplicitly() {
+        val fiveOne = AndroidPcmFormatMapper.toPcmFormat(
+            AndroidPcmFormatDescriptor(
+                sampleRateHz = 48_000,
+                encoding = AudioFormat.ENCODING_PCM_24BIT_PACKED,
+                channelMask = AudioFormat.CHANNEL_OUT_5POINT1,
+                littleEndian = true
+            )
+        )
+        val sevenOne = AndroidPcmFormatMapper.toPcmFormat(
+            AndroidPcmFormatDescriptor(
+                sampleRateHz = 48_000,
+                encoding = AudioFormat.ENCODING_PCM_24BIT_PACKED,
+                channelMask = AudioFormat.CHANNEL_OUT_7POINT1_SURROUND,
+                littleEndian = true
+            )
+        )
+
+        requireNotNull(fiveOne)
+        requireNotNull(sevenOne)
+        assertEquals(6, fiveOne.channelCount)
+        assertEquals(18, fiveOne.bytesPerFrame)
+        assertEquals(8, sevenOne.channelCount)
+        assertEquals(24, sevenOne.bytesPerFrame)
+    }
+
 }
