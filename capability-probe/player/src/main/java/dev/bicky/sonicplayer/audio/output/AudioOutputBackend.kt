@@ -8,14 +8,15 @@ enum class OutputBackendAvailability { AVAILABLE, PERMISSION_REQUIRED, DISCONNEC
 enum class OutputClockingMode { NOT_APPLICABLE, UNKNOWN, SYNCHRONOUS, ADAPTIVE, ASYNCHRONOUS }
 
 /**
- * Describes what the backend contract establishes about PCM payload handling.
+ * Describes what a selected output profile establishes about sample handling.
  * A direct backend is not assumed to preserve samples merely because it uses USB.
  */
 enum class OutputSamplePathGuarantee {
     UNKNOWN,
     PLATFORM_MANAGED,
     DIRECT_EXCLUSIVE_UNVERIFIED,
-    DIRECT_PCM_PAYLOAD_PRESERVING
+    DIRECT_PCM_PAYLOAD_PRESERVING,
+    ANDROID_BIT_PERFECT_MIXER_SUPPORTED
 }
 
 enum class CapabilityEvidenceSource {
@@ -40,7 +41,8 @@ data class CapabilityEvidence(
 data class SupportedPcmProfile(
     val format: PcmFormat,
     val clockingMode: OutputClockingMode = OutputClockingMode.UNKNOWN,
-    val evidence: List<CapabilityEvidence>
+    val evidence: List<CapabilityEvidence>,
+    val samplePathGuarantee: OutputSamplePathGuarantee = OutputSamplePathGuarantee.UNKNOWN
 ) {
     init {
         require(evidence.isNotEmpty()) { "A supported profile must include its evidence." }
@@ -54,8 +56,7 @@ data class OutputBackendCapabilities(
     val supportedProfiles: List<SupportedPcmProfile> = emptyList(),
     val evidence: List<CapabilityEvidence> = emptyList(),
     val routeId: String? = null,
-    val unavailableReason: String? = null,
-    val samplePathGuarantee: OutputSamplePathGuarantee = OutputSamplePathGuarantee.UNKNOWN
+    val unavailableReason: String? = null
 ) {
     init {
         require(backendId.isNotBlank()) { "Backend ID must not be blank." }
@@ -66,7 +67,7 @@ data class OutputBackendCapabilities(
     }
 }
 
-/** Independent of Media3, Compose and USB-specific platform classes. */
+/** Independent of Media3, Compose and USB-specific Android classes. */
 interface AudioOutputBackend {
     val backendId: String
     val backendType: OutputBackendType
@@ -78,6 +79,10 @@ interface AudioOutputBackend {
 /** Owns route resources; stop/close must be safe around disconnects and callbacks. */
 interface AudioOutputSession : AutoCloseable {
     val activeFormat: PcmFormat
+
+    /** Evidence observed after session activation; never inferred from discovery alone. */
+    val fidelityEvidence: List<FidelityVerificationEvidence>
+        get() = emptyList()
 
     fun start()
     fun write(buffer: PcmBuffer): OutputWriteResult
