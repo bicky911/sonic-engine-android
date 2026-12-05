@@ -26,7 +26,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * applies a 20 ms PCM startup volume ramp before AudioOutput.write(). The
  * fidelity assessor must keep that path NOT_ELIGIBLE while this sink is used.
  */
-@UnstableApi
+@OptIn(UnstableApi::class)
 @TargetApi(34)
 class AndroidPreferredMixerMedia3OutputProvider(
     context: Context,
