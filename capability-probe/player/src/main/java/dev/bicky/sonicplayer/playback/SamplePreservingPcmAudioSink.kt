@@ -75,7 +75,6 @@ class SamplePreservingPcmAudioSink(
     private var volume = 1f
     private var playbackParameters = PlaybackParameters.DEFAULT
     private var playerId: PlayerId? = null
-    private var skipSilenceRequested = false
     private var tunnelingEnabled = false
     private var playWhenReady = false
 
@@ -389,7 +388,7 @@ class SamplePreservingPcmAudioSink(
         audioOutput?.playbackParameters ?: playbackParameters
 
     override fun setSkipSilenceEnabled(skipSilenceEnabled: Boolean) {
-        skipSilenceRequested = skipSilenceEnabled
+        // Request is intentionally ignored; this sink does not skip silence.
         audioSinkListener?.onSkipSilenceEnabledChanged(false)
     }
 
@@ -463,6 +462,8 @@ class SamplePreservingPcmAudioSink(
             activeConfiguration = null
             pendingConfiguration = null
             processorConfigured = false
+            seekStartDetectionPending = true
+            resetStreamTiming()
             configure(AudioSink.AudioSinkConfig.Builder(currentFormat).build())
         }
     }
@@ -621,7 +622,7 @@ class SamplePreservingPcmAudioSink(
 
         streamStartPresentationTimeUs = safeAdd(
             safeAdd(inputPresentationTimeUs, outputStreamOffsetUs),
-            framesToDurationUs(startTrimFrames, format.sampleRate)
+            framesToDurationUs(startTrimFrames.toLong(), format.sampleRate)
         )
         streamOutputFrames = 0L
         streamStarted = true
@@ -777,6 +778,7 @@ class SamplePreservingPcmAudioSink(
         )
         val sessionId = output.audioSessionId
         if (sessionId != C.AUDIO_SESSION_ID_UNSET) {
+            audioSessionId = sessionId
             audioSinkListener?.onAudioSessionIdChanged(sessionId)
         }
         return output
