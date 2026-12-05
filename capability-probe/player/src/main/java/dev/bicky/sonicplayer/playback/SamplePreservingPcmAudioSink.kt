@@ -114,6 +114,7 @@ class SamplePreservingPcmAudioSink(
     }
 
     override fun setPlayerId(playerId: PlayerId?) {
+        this.playerId = playerId
         audioOutput?.setPlayerId(playerId)
     }
 
@@ -164,11 +165,12 @@ class SamplePreservingPcmAudioSink(
             )
         }
 
+        preferredBufferSize = audioSinkConfig.preferredBufferSizeOverride
+            .takeIf { it > 0 } ?: C.LENGTH_UNSET
+
         if (configuredFormat != format) {
             releaseOutput()
             configuredFormat = format
-            preferredBufferSize = audioSinkConfig.preferredBufferSizeOverride
-                .takeIf { it > 0 } ?: C.LENGTH_UNSET
             resetStreamState()
         }
     }
@@ -224,7 +226,6 @@ class SamplePreservingPcmAudioSink(
             nextPts
         }
 
-        val totalBytesAtStart = activeInputFrameCount * bytesPerFrame
         val totalDurationUs = activeInputFrameCount * 1_000_000L / format.sampleRate
         lastFeedTimeMs = System.currentTimeMillis()
 
@@ -245,9 +246,6 @@ class SamplePreservingPcmAudioSink(
             throw AudioSink.WriteException(AudioTrack.ERROR_BAD_VALUE, format, false)
         }
 
-        // Kept for diagnostics and to make the original buffer accounting explicit.
-        @Suppress("UNUSED_VARIABLE")
-        val submittedByteCount = totalBytesAtStart
         return fullyHandled
     }
 
@@ -423,6 +421,16 @@ class SamplePreservingPcmAudioSink(
         audioOutputConfig = outputConfig
         audioOutput = output
         output.addListener(outputListener)
+        audioSinkListener?.onAudioTrackInitialized(
+            AudioSink.AudioTrackConfig(
+                outputConfig.encoding,
+                outputConfig.sampleRate,
+                outputConfig.channelMask,
+                outputConfig.isTunneling,
+                outputConfig.isOffload,
+                outputConfig.bufferSize
+            )
+        )
         output.setVolume(volume)
         output.setPlaybackParameters(playbackParameters)
         output.setPlayerId(playerId)
@@ -460,19 +468,20 @@ class SamplePreservingPcmAudioSink(
     private fun releaseOutput() {
         val output = audioOutput ?: return
         output.removeListener(outputListener)
+        val outputConfig = audioOutputConfig
         output.release()
-        audioSinkListener?.onAudioTrackReleased(
-            audioOutputConfig?.let {
+        if (outputConfig != null) {
+            audioSinkListener?.onAudioTrackReleased(
                 AudioSink.AudioTrackConfig(
-                    it.encoding,
-                    it.sampleRate,
-                    it.channelMask,
-                    it.isTunneling,
-                    it.isOffload,
-                    it.bufferSize
+                    outputConfig.encoding,
+                    outputConfig.sampleRate,
+                    outputConfig.channelMask,
+                    outputConfig.isTunneling,
+                    outputConfig.isOffload,
+                    outputConfig.bufferSize
                 )
-            } ?: return@onAudioTrackReleased
-        )
+            )
+        }
         audioOutput = null
         audioOutputConfig = null
     }
