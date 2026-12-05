@@ -3,6 +3,7 @@ package dev.bicky.sonicplayer.audio.output
 import android.media.AudioFormat
 import dev.bicky.sonicplayer.audio.pcm.PcmByteOrder
 import dev.bicky.sonicplayer.audio.pcm.PcmChannelLayout
+import dev.bicky.sonicplayer.audio.pcm.PcmChannelPosition
 import dev.bicky.sonicplayer.audio.pcm.PcmFormat
 import dev.bicky.sonicplayer.audio.pcm.PcmInterleaving
 import dev.bicky.sonicplayer.audio.pcm.PcmSampleAlignment
@@ -38,6 +39,47 @@ object AndroidPcmFormatMapper {
         val layout = when (descriptor.channelMask) {
             AudioFormat.CHANNEL_OUT_MONO -> PcmChannelLayout.MONO
             AudioFormat.CHANNEL_OUT_STEREO -> PcmChannelLayout.STEREO
+            AudioFormat.CHANNEL_OUT_QUAD -> PcmChannelLayout.Positioned(
+                listOf(
+                    PcmChannelPosition.FRONT_LEFT,
+                    PcmChannelPosition.FRONT_RIGHT,
+                    PcmChannelPosition.BACK_LEFT,
+                    PcmChannelPosition.BACK_RIGHT
+                )
+            )
+            AudioFormat.CHANNEL_OUT_5POINT1 -> PcmChannelLayout.Positioned(
+                listOf(
+                    PcmChannelPosition.FRONT_LEFT,
+                    PcmChannelPosition.FRONT_RIGHT,
+                    PcmChannelPosition.FRONT_CENTER,
+                    PcmChannelPosition.LOW_FREQUENCY,
+                    PcmChannelPosition.BACK_LEFT,
+                    PcmChannelPosition.BACK_RIGHT
+                )
+            )
+            AudioFormat.CHANNEL_OUT_6POINT1 -> PcmChannelLayout.Positioned(
+                listOf(
+                    PcmChannelPosition.FRONT_LEFT,
+                    PcmChannelPosition.FRONT_RIGHT,
+                    PcmChannelPosition.FRONT_CENTER,
+                    PcmChannelPosition.LOW_FREQUENCY,
+                    PcmChannelPosition.BACK_LEFT,
+                    PcmChannelPosition.BACK_RIGHT,
+                    PcmChannelPosition.BACK_CENTER
+                )
+            )
+            AudioFormat.CHANNEL_OUT_7POINT1_SURROUND -> PcmChannelLayout.Positioned(
+                listOf(
+                    PcmChannelPosition.FRONT_LEFT,
+                    PcmChannelPosition.FRONT_RIGHT,
+                    PcmChannelPosition.FRONT_CENTER,
+                    PcmChannelPosition.LOW_FREQUENCY,
+                    PcmChannelPosition.BACK_LEFT,
+                    PcmChannelPosition.BACK_RIGHT,
+                    PcmChannelPosition.SIDE_LEFT,
+                    PcmChannelPosition.SIDE_RIGHT
+                )
+            )
             else -> return null
         }
 
