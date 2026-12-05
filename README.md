@@ -61,3 +61,7 @@ The first player build includes:
 ## Current limitations
 
 This is an early foundation, not a release candidate. It does not yet include automatic MediaStore indexing, folder-tree browsing, full tag/cover-art extraction, editable playlists, gapless playback validation, DSP, ReplayGain, DSD, a custom direct-USB engine, or independent bit-perfect verification. Format support depends on the included decoder and the Android platform's available decoders. Hardware routing and long-session behavior still require physical-device testing.
+
+## CI toolchain note
+
+The CI workflow installs the Android 17 / API 37 preview SDK from the Android SDK canary channel for compilation. The app still targets API 36 at this stage so Android 17 runtime behavior changes are not opted into before dedicated compatibility testing.
