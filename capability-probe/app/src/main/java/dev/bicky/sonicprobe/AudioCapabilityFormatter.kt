@@ -35,7 +35,8 @@ fun formatAudioEncoding(value: Int): String {
 
 fun formatCapabilityReport(
     snapshot: CapabilitySnapshot,
-    requestResult: PreferenceProbeResult? = null
+    requestResult: PreferenceProbeResult? = null,
+    usbInspection: UsbDeviceInspectionReport? = null
 ): String {
     val timestamp = DateTimeFormatter.ISO_INSTANT
         .withZone(ZoneOffset.UTC)
@@ -117,7 +118,11 @@ fun formatCapabilityReport(
         appendLine("VERIFICATION LIMITS")
         appendLine("Active stream: NOT TESTED")
         appendLine("Bit-perfect sample verification: NOT PERFORMED")
-        appendLine("This report describes Android framework capability/configuration responses only.")
+        appendLine("The audio section describes Android framework capability/configuration responses only.")
+        usbInspection?.let {
+            appendLine()
+            appendLine(formatUsbDeviceInspectionReport(it))
+        }
     }
 }
 
