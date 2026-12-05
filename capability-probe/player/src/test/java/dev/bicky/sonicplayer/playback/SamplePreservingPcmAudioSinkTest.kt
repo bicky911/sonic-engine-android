@@ -43,6 +43,34 @@ class SamplePreservingPcmAudioSinkTest {
     }
 
     @Test
+    fun rejectsMultichannelPcmWhenSourceChannelOrderIsUnknown() {
+        val output = RecordingAudioOutput()
+        val sink = SamplePreservingPcmAudioSink(RecordingOutputProvider(output))
+        val format = Format.Builder()
+            .setSampleMimeType(MimeTypes.AUDIO_RAW)
+            .setSampleRate(SAMPLE_RATE)
+            .setChannelCount(6)
+            .setPcmEncoding(C.ENCODING_PCM_16BIT)
+            .build()
+
+        assertEquals(AudioSink.SINK_FORMAT_UNSUPPORTED, sink.getFormatSupport(format))
+    }
+
+    @Test
+    fun rejectsEncoderDelayMetadataThatWouldExceedSafeTrimMemoryLimit() {
+        val output = RecordingAudioOutput()
+        val sink = SamplePreservingPcmAudioSink(RecordingOutputProvider(output))
+        val format = pcmFormat(encoderDelay = 5_000_000, encoderPadding = 0)
+
+        try {
+            sink.configure(AudioSink.AudioSinkConfig.Builder(format).build())
+            throw AssertionError("Expected excessive encoder-delay metadata to be rejected.")
+        } catch (expected: AudioSink.ConfigurationException) {
+            assertTrue(expected.message.orEmpty().contains("safe trim-buffer limit"))
+        }
+    }
+
+    @Test
     fun audioAttributeAndSessionChangesRebuildProviderOutputConfiguration() {
         val output = RecordingAudioOutput()
         val provider = RecordingOutputProvider(output)
