@@ -161,26 +161,28 @@ class AudioFidelityAssessorTest {
     @Test
     fun androidHalReportDoesNotImplyUsbOrDacVerification() {
         val evidence = FidelityVerificationEvidence(
-            stage = FidelityVerificationStage.ANDROID_HAL_BIT_PERFECT_REPORTED,
-            method = FidelityVerificationMethod.ANDROID_HAL_REPORT,
+            stage = FidelityVerificationStage.ANDROID_BIT_PERFECT_MIXER_REPORTED,
+            method = FidelityVerificationMethod.ANDROID_PREFERRED_MIXER_REPORT,
             evidence = CapabilityEvidence(
                 source = CapabilityEvidenceSource.ANDROID_API,
                 level = CapabilityEvidenceLevel.OBSERVED,
-                description = "Platform reported bit-perfect mixer mode"
+                description = "AudioManager reports preferred mixer BIT_PERFECT mode"
             ),
             scope = "Android API observation on one tested route"
         )
         val assessment = AudioFidelityAssessor.assess(
             AudioSignalPathSnapshot(
                 decodedPcmFormat = format,
-                outputPlan = plan(OutputSamplePathGuarantee.PLATFORM_MANAGED),
+                outputPlan = plan(OutputSamplePathGuarantee.ANDROID_BIT_PERFECT_MIXER_SUPPORTED),
+                processing = completeAudit(),
+                processingInventory = ProcessingInventoryStatus.COMPLETE,
                 verificationEvidence = listOf(evidence)
             )
         )
 
         assertTrue(
             assessment.verifiedStages.contains(
-                FidelityVerificationStage.ANDROID_HAL_BIT_PERFECT_REPORTED
+                FidelityVerificationStage.ANDROID_BIT_PERFECT_MIXER_REPORTED
             )
         )
         assertFalse(
