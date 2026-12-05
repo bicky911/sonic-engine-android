@@ -32,6 +32,29 @@ data class UsbEndpointDescriptorReport(
     val interval: Int
 )
 
+data class UsbAudioStreamingGeneralDescriptorReport(
+    val terminalLink: Int,
+    val delayFrames: Int,
+    val formatTag: Int
+)
+
+data class UsbAudioTypeIFormatDescriptorReport(
+    val channelCount: Int,
+    val subframeSizeBytes: Int,
+    val bitResolution: Int,
+    val sampleRatesHz: List<Int>,
+    val continuousSampleRateLowerHz: Int? = null,
+    val continuousSampleRateUpperHz: Int? = null
+)
+
+data class UsbAudioFeatureUnitDescriptorReport(
+    val unitId: Int,
+    val sourceId: Int,
+    val controlSizeBytes: Int,
+    val masterControlBits: Long,
+    val channelControlBits: List<Long>
+)
+
 data class UsbInterfaceDescriptorReport(
     val configurationValue: Int?,
     val interfaceNumber: Int,
@@ -42,7 +65,10 @@ data class UsbInterfaceDescriptorReport(
     val interfaceProtocol: Int,
     val audioClassVersionBcd: Int?,
     val classSpecificInterfaceSubtypes: List<Int>,
-    val endpoints: List<UsbEndpointDescriptorReport>
+    val endpoints: List<UsbEndpointDescriptorReport>,
+    val audioStreamingGeneral: UsbAudioStreamingGeneralDescriptorReport? = null,
+    val audioTypeIFormat: UsbAudioTypeIFormatDescriptorReport? = null,
+    val audioFeatureUnits: List<UsbAudioFeatureUnitDescriptorReport> = emptyList()
 )
 
 data class UsbDescriptorParseResult(
@@ -97,7 +123,10 @@ fun parseUsbDescriptors(raw: ByteArray): UsbDescriptorParseResult {
         val interfaceProtocol: Int,
         var audioClassVersionBcd: Int? = null,
         val classSpecificInterfaceSubtypes: MutableList<Int> = mutableListOf(),
-        val endpoints: MutableList<UsbEndpointDescriptorReport> = mutableListOf()
+        val endpoints: MutableList<UsbEndpointDescriptorReport> = mutableListOf(),
+        var audioStreamingGeneral: UsbAudioStreamingGeneralDescriptorReport? = null,
+        var audioTypeIFormat: UsbAudioTypeIFormatDescriptorReport? = null,
+        val audioFeatureUnits: MutableList<UsbAudioFeatureUnitDescriptorReport> = mutableListOf()
     ) {
         fun freeze() = UsbInterfaceDescriptorReport(
             configurationValue = configurationValue,
@@ -109,12 +138,23 @@ fun parseUsbDescriptors(raw: ByteArray): UsbDescriptorParseResult {
             interfaceProtocol = interfaceProtocol,
             audioClassVersionBcd = audioClassVersionBcd,
             classSpecificInterfaceSubtypes = classSpecificInterfaceSubtypes.toList(),
-            endpoints = endpoints.toList()
+            endpoints = endpoints.toList(),
+            audioStreamingGeneral = audioStreamingGeneral,
+            audioTypeIFormat = audioTypeIFormat,
+            audioFeatureUnits = audioFeatureUnits.toList()
         )
     }
 
     fun u8(index: Int): Int = raw[index].toInt() and 0xFF
     fun u16(index: Int): Int = u8(index) or (u8(index + 1) shl 8)
+    fun u24(index: Int): Int = u8(index) or (u8(index + 1) shl 8) or (u8(index + 2) shl 16)
+    fun unsignedLittleEndian(index: Int, size: Int): Long {
+        var value = 0L
+        repeat(size) { byteIndex ->
+            value = value or (u8(index + byteIndex).toLong() shl (8 * byteIndex))
+        }
+        return value
+    }
 
     val configurations = mutableListOf<UsbConfigurationDescriptorReport>()
     val interfaces = mutableListOf<UsbInterfaceDescriptorReport>()
@@ -228,8 +268,66 @@ fun parseUsbDescriptors(raw: ByteArray): UsbDescriptorParseResult {
                 val subtype = u8(offset + 2)
                 if (current?.interfaceClass == 0x01) {
                     current.classSpecificInterfaceSubtypes += subtype
+
                     if (current.interfaceSubclass == 0x01 && subtype == 0x01 && length >= 5) {
                         current.audioClassVersionBcd = u16(offset + 3)
+                    }
+
+                    // UAC1 Feature Unit descriptor. The last byte is iFeature;
+                    // preceding control bytes contain master plus one entry per channel.
+                    if (current.interfaceSubclass == 0x01 && subtype == 0x06 && length >= 8) {
+                        val controlSize = u8(offset + 5)
+                        val controlByteCount = length - 7
+                        if (controlSize in 1..4 && controlByteCount >= controlSize &&
+                            controlByteCount % controlSize == 0
+                        ) {
+                            val controlEntries = controlByteCount / controlSize
+                            val controls = (0 until controlEntries).map { entry ->
+                                unsignedLittleEndian(offset + 6 + entry * controlSize, controlSize)
+                            }
+                            current.audioFeatureUnits += UsbAudioFeatureUnitDescriptorReport(
+                                unitId = u8(offset + 3),
+                                sourceId = u8(offset + 4),
+                                controlSizeBytes = controlSize,
+                                masterControlBits = controls.first(),
+                                channelControlBits = controls.drop(1)
+                            )
+                        }
+                    }
+
+                    // UAC1 AudioStreaming General descriptor.
+                    if (current.interfaceSubclass == 0x02 && subtype == 0x01 && length >= 7) {
+                        current.audioStreamingGeneral = UsbAudioStreamingGeneralDescriptorReport(
+                            terminalLink = u8(offset + 3),
+                            delayFrames = u8(offset + 4),
+                            formatTag = u16(offset + 5)
+                        )
+                    }
+
+                    // UAC1 Type I Format Type descriptor. Frequencies are 24-bit Hz values.
+                    if (current.interfaceSubclass == 0x02 && subtype == 0x02 &&
+                        length >= 8 && u8(offset + 3) == 0x01
+                    ) {
+                        val frequencyCount = u8(offset + 7)
+                        if (frequencyCount == 0 && length >= 14) {
+                            current.audioTypeIFormat = UsbAudioTypeIFormatDescriptorReport(
+                                channelCount = u8(offset + 4),
+                                subframeSizeBytes = u8(offset + 5),
+                                bitResolution = u8(offset + 6),
+                                sampleRatesHz = emptyList(),
+                                continuousSampleRateLowerHz = u24(offset + 8),
+                                continuousSampleRateUpperHz = u24(offset + 11)
+                            )
+                        } else if (frequencyCount > 0 && length >= 8 + frequencyCount * 3) {
+                            current.audioTypeIFormat = UsbAudioTypeIFormatDescriptorReport(
+                                channelCount = u8(offset + 4),
+                                subframeSizeBytes = u8(offset + 5),
+                                bitResolution = u8(offset + 6),
+                                sampleRatesHz = (0 until frequencyCount).map { index ->
+                                    u24(offset + 8 + index * 3)
+                                }
+                            )
+                        }
                     }
                 }
             }
