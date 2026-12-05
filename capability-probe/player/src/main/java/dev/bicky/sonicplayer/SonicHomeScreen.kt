@@ -239,6 +239,13 @@ fun SonicHomeScreen(
                     onTogglePlayback = onTogglePlayback,
                     onPrevious = onPrevious,
                     onNext = onNext,
+                    volume = volume,
+                    onVolumeChanged = { next ->
+                        val limited = next.coerceIn(0f, MAX_TEST_VOLUME)
+                        volume = limited
+                        controller?.volume = limited
+                        AudioDiagnosticsStore.recordPlayerVolume(limited)
+                    },
                     enabled = controller != null
                 )
             }
@@ -578,6 +585,8 @@ private fun NowPlayingBar(
     onTogglePlayback: () -> Unit,
     onPrevious: () -> Unit,
     onNext: () -> Unit,
+    volume: Float,
+    onVolumeChanged: (Float) -> Unit,
     enabled: Boolean
 ) {
     Card(
@@ -646,12 +655,7 @@ private fun NowPlayingBar(
                 )
                 Slider(
                     value = volume.coerceIn(0f, MAX_TEST_VOLUME),
-                    onValueChange = { next ->
-                        val limited = next.coerceIn(0f, MAX_TEST_VOLUME)
-                        volume = limited
-                        controller?.volume = limited
-                        AudioDiagnosticsStore.recordPlayerVolume(limited)
-                    },
+                    onValueChange = onVolumeChanged,
                     valueRange = 0f..MAX_TEST_VOLUME,
                     enabled = enabled,
                     modifier = Modifier.weight(1f)
