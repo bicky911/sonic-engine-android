@@ -34,13 +34,13 @@ data class SampleProcessingStep(
  * bus capture and a DAC-side digital comparison prove different things.
  */
 enum class FidelityVerificationStage {
-    ANDROID_HAL_BIT_PERFECT_REPORTED,
+    ANDROID_BIT_PERFECT_MIXER_REPORTED,
     USB_TRANSPORT_VERIFIED,
     DAC_SIDE_DIGITAL_VERIFIED
 }
 
 enum class FidelityVerificationMethod {
-    ANDROID_HAL_REPORT,
+    ANDROID_PREFERRED_MIXER_REPORT,
     USB_PAYLOAD_CAPTURE_AND_COMPARE,
     DAC_DIGITAL_CAPTURE_AND_COMPARE
 }
@@ -55,8 +55,8 @@ data class FidelityVerificationEvidence(
         require(scope.isNotBlank()) { "Verification scope must not be blank." }
 
         when (stage) {
-            FidelityVerificationStage.ANDROID_HAL_BIT_PERFECT_REPORTED -> {
-                require(method == FidelityVerificationMethod.ANDROID_HAL_REPORT) {
+            FidelityVerificationStage.ANDROID_BIT_PERFECT_MIXER_REPORTED -> {
+                require(method == FidelityVerificationMethod.ANDROID_PREFERRED_MIXER_REPORT) {
                     "Android HAL reports must use the Android HAL report method."
                 }
                 require(evidence.source == CapabilityEvidenceSource.ANDROID_API) {
@@ -192,6 +192,15 @@ object AudioFidelityAssessor {
             snapshot.processingInventory != ProcessingInventoryStatus.COMPLETE ->
                 BitPerfectEligibility.UNKNOWN
             plan == null -> BitPerfectEligibility.UNKNOWN
+            plan.samplePathGuarantee == OutputSamplePathGuarantee.ANDROID_BIT_PERFECT_MIXER_SUPPORTED &&
+                snapshot.verificationEvidence.any { it.stage == FidelityVerificationStage.ANDROID_BIT_PERFECT_MIXER_REPORTED } -> {
+                reasons += "Android reports the preferred mixer in BIT_PERFECT mode; USB transport and DAC-side verification remain separate."
+                BitPerfectEligibility.ELIGIBLE_FOR_END_TO_END_VERIFICATION
+            }
+            plan.samplePathGuarantee == OutputSamplePathGuarantee.ANDROID_BIT_PERFECT_MIXER_SUPPORTED -> {
+                reasons += "The device supports Android BIT_PERFECT mixer attributes, but the active session has not confirmed that mode."
+                BitPerfectEligibility.UNKNOWN
+            }
             plan.samplePathGuarantee != OutputSamplePathGuarantee.DIRECT_PCM_PAYLOAD_PRESERVING -> {
                 reasons += when (plan.samplePathGuarantee) {
                     OutputSamplePathGuarantee.PLATFORM_MANAGED ->
