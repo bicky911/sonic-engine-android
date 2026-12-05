@@ -1,47 +1,63 @@
-# Independent Android USB Audio Player
+# Sonic Player
 
-An original Android music player using USB Audio Player PRO (UAPP) as a functional benchmark, not as a source of code, branding, or assets.
+An original, local-first Android music player. USB Audio Player PRO (UAPP) is the functional benchmark only; this project has independent code, interface, architecture, and identity.
 
-**Status:** Android USB capability-probe implementation in progress. No music-player playback implementation or verified audio path is claimed yet.
+**Status:** The first player foundation has been implemented on `feat/player-foundation`. A clean CI build and physical playback validation are pending. The USB capability probe remains a separate diagnostic app.
 
-## Product intent
-Build a serious, local-first Android audio player with a high-quality USB audio path, transparent signal-path reporting, an original interface, and broad functionality comparable in ambition to UAPP.
+## Product direction
 
-The final consumer name and visual identity are undecided. This repository name is an engineering identifier only.
+Build a useful music player for ordinary Android users first, then add advanced audio capabilities without making the app depend on one phone, one DAC, paid services, or cloud accounts.
 
-## Non-negotiable principles
-- Independent implementation; no forks and no copied proprietary code, artwork, icons, or branding.
-- No false bit-perfect claims. A mode label is not proof.
-- No silent output-mode changes, resampling, format conversion, or DSP activation.
-- Local playback must not require an account, cloud service, subscription, or API key.
-- Optional integrations must respect provider APIs, terms, and licensing.
-- Unsupported capabilities must be reported honestly.
-- Audio correctness takes priority over cosmetic polish.
+The initial compatibility target is Android 8.0 (API 26) and newer. The player uses Android's selected output route, so phone speakers, wired headsets, Bluetooth devices, and USB DACs can be used through the system audio path. More advanced USB output modes are developed as an optional backend, not a requirement for basic playback.
 
-## Development order
-1. Requirements, architecture, and technical decisions.
-2. Android USB mixer capability probe on the target phone.
-3. Conditional native direct-USB feasibility only if the official route is insufficient.
-4. Local playback, library, metadata, queue, and media-session lifecycle.
-5. Signal-path reporting, output negotiation, and DSP.
-6. Full interface and advanced capabilities.
-7. Compatibility, reliability, accessibility, and release hardening.
+The final public name and visual identity can still change. "Sonic Player" is the working app label.
 
-## Initial target
-Samsung Galaxy S25 Ultra (SM-S938B), Android 16 / One UI 9. The connected USB-C audio device's chipset and descriptors are unknown; no maximum sample rate, UAC revision, or DSD capability is assumed. Samsung's support for the optional Android bit-perfect USB mixer behavior is also unverified.
+## Current player foundation
+
+The Android project is under `capability-probe/`:
+
+- `:player` — the user-facing music player.
+- `:app` — Sonic Probe, a separate USB/audio capability diagnostic.
+
+The first player build includes:
+
+- Local multi-file import using Android's system document picker.
+- Persisted access to user-selected audio files; no broad storage permission.
+- A local file list stored on-device.
+- Play, pause, previous, next, seek, and a queue made from the selected library.
+- Background playback through a Media3 `MediaSessionService`, including system media controls.
+- Media3 ExoPlayer with the optional FLAC decoder extension.
+- Android-managed output routing.
+
+## Audio integrity rules
+
+- No network, account, subscription, API key, analytics, or cloud requirement for local playback.
+- No false bit-perfect labels. Matching displayed rates or accepted settings is not sample verification.
+- No silent output-mode changes or hidden processing claims.
+- Direct USB, bit-perfect verification, DSD, DSP, and other advanced features are introduced only with implementation and test evidence.
+- Unsupported formats and device capabilities must be reported honestly.
+- Core playback and UI remain independent of the future native USB transport.
+
+## Engineering priorities
+
+1. Make local playback reliable across a broad range of Android devices.
+2. Improve library management, metadata, artwork, playlists, folder browsing, and playback recovery.
+3. Build a testable output-planning and signal-path reporting layer.
+4. Develop direct USB transport as an optional backend and validate it across multiple UAC devices and Android vendors.
+5. Add DSP and advanced formats only after decoder licensing and output-path feasibility reviews.
+6. Harden accessibility, localization, privacy, performance, and release packaging.
 
 ## Documentation
-- Product requirements: docs/PRODUCT_REQUIREMENTS.md
-- Technical architecture: docs/TECHNICAL_ARCHITECTURE.md
-- Android USB audio research: docs/ANDROID_USB_AUDIO_RESEARCH.md
-- Capability probe design: docs/superpowers/specs/2026-12-05-android-usb-capability-probe-design.md
-- Capability probe implementation plan: docs/superpowers/plans/2026-12-05-android-usb-capability-probe.md
-- Probe app and build instructions: capability-probe/README.md
-- USB validation: docs/USB_AUDIO_VALIDATION_PLAN.md
-- Roadmap: docs/ROADMAP.md
-- Decisions: docs/DECISIONS.md
-- Agent instructions: AGENTS.md
-- Iterative execution: RALPH_LOOP.md
 
-## Current truth
-This feature branch contains the first Sonic Probe Android diagnostic app under capability-probe/. It queries Android's output devices and mixer profiles, with request/read-back/cleanup controls and a shareable report. GitHub Actions run #51 passed Gradle unit tests and debug APK assembly on Android SDK 36 / JDK 17. The probe has not yet been run on the physical S25 Ultra. There is no music-player audio engine, verified direct USB transport, verified Samsung bit-perfect mode, or bit-perfect validation result.
+- Product requirements: [docs/PRODUCT_REQUIREMENTS.md](docs/PRODUCT_REQUIREMENTS.md)
+- Technical architecture: [docs/TECHNICAL_ARCHITECTURE.md](docs/TECHNICAL_ARCHITECTURE.md)
+- Player foundation: [docs/PLAYER_FOUNDATION.md](docs/PLAYER_FOUNDATION.md)
+- Android USB audio research: [docs/ANDROID_USB_AUDIO_RESEARCH.md](docs/ANDROID_USB_AUDIO_RESEARCH.md)
+- Roadmap: [docs/ROADMAP.md](docs/ROADMAP.md)
+- Decisions: [docs/DECISIONS.md](docs/DECISIONS.md)
+- Probe app and build instructions: [capability-probe/README.md](capability-probe/README.md)
+- Agent instructions: [AGENTS.md](AGENTS.md)
+
+## Current limitations
+
+This is an early foundation, not a release candidate. It does not yet include automatic MediaStore indexing, folder-tree browsing, full tag/cover-art extraction, editable playlists, gapless playback validation, DSP, ReplayGain, DSD, a custom direct-USB engine, or independent bit-perfect verification. Format support depends on the included decoder and the Android platform's available decoders. Hardware routing and long-session behavior still require physical-device testing.
