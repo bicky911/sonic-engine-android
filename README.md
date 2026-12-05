@@ -64,4 +64,4 @@ This is an early foundation, not a release candidate. It does not yet include au
 
 ## CI toolchain note
 
-The CI workflow compiles against the stable Android 16 / API 36 SDK. Compose and Activity dependencies are pinned to the last release line before Compose 1.12 raised its compileSdk requirement to API 37. The app retains a minimum Android version of API 26; runtime compatibility on newer Android versions, including API 37, still needs physical-device testing.
+The CI workflow compiles against the stable Android 16 / API 36 SDK. Compose dependencies are pinned to the published stable 2026.06.00 BOM (Compose 1.11) and Activity Compose 1.13.0 for API 36 builds; Compose 1.12 requires API 37. The app retains a minimum Android version of API 26; runtime compatibility on newer Android versions, including API 37, still needs physical-device testing.
