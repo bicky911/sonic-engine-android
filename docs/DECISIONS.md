@@ -48,3 +48,10 @@ Record consequential choices with context, options, evidence, decision, conseque
 - **Consequences:** Direct mode owns the selected USB interfaces, negotiates only descriptor-advertised PCM modes, streams through an independent native isochronous path, and stops on disconnect without silent speaker fallback. Android-managed routing remains available as a separate explicit mode. UAC1 is the first bounded POC; UAC2/feedback variants and other formats require separate validation. Bit-perfect eligibility and verification remain distinct claims.
 - **Evidence and constraints:** `AGENTS.md` requires an original implementation and disallows other music-player projects as dependencies. Android documents exclusive `claimInterface` ownership; libusb documents the Android file-descriptor approach but notes platform limitations. The implementation plan and acceptance gates are in [ADR-0007](ADR-0007-DIRECT-USB-ENGINE.md).
 - **Revisit when:** The POC is tested on the target phone and device, a second DAC and Android device, and a reliable sample-path verification method is available.
+
+## ADR-0008 — Pin upstream libusb as a native transport dependency
+- **Status:** Accepted for build integration only; runtime USB transport remains unimplemented.
+- **Decision:** Pin official upstream libusb v1.0.30 at `87a55632db62c9bdc58cd31d3ccfa673f1bb017f`, build only its documented Android/Linux sources as a separate `libusb-1.0.so`, and target arm64-v8a first.
+- **Reason:** The independent direct-USB backend needs native isochronous-transfer support. libusb documents an Android UsbManager permission/file-descriptor integration path, but explicitly does not guarantee future Android compatibility.
+- **Consequences:** CI checks out the pinned submodule, installs the pinned NDK/CMake, and packages libusb as a separate shared library. Source, COPYING and LGPL notices are retained. This milestone does not implement USB permission, device access, UAC, isochronous transfers, or playback.
+- **Revisit when:** The target S25 Ultra proves the Android file-descriptor hand-off and a separate native POC demonstrates stable interface claiming, transfers and cleanup.
