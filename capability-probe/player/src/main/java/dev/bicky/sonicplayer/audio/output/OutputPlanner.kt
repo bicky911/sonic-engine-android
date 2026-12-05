@@ -11,7 +11,8 @@ data class OutputPlan(
     val sourceFormat: PcmFormat,
     val negotiatedFormat: PcmFormat,
     val clockingMode: OutputClockingMode,
-    val evidence: List<CapabilityEvidence>
+    val evidence: List<CapabilityEvidence>,
+    val samplePathGuarantee: OutputSamplePathGuarantee = OutputSamplePathGuarantee.UNKNOWN
 ) {
     init {
         require(backendId.isNotBlank()) { "Backend ID must not be blank." }
@@ -34,7 +35,7 @@ sealed interface OutputPlanningResult {
 
 /**
  * Pure planner: no I/O and no invented conversions.
- * Backend preferences are explicit; otherwise discovery order is retained.
+ * Backend preferences are explicit; otherwise discovery order is preserved.
  * Conversion planning will be added separately and must never be an implicit fallback.
  */
 object OutputPlanner {
@@ -96,7 +97,8 @@ object OutputPlanner {
                 sourceFormat = request.sourceFormat,
                 negotiatedFormat = profile.format,
                 clockingMode = profile.clockingMode,
-                evidence = backend.evidence + profile.evidence
+                evidence = backend.evidence + profile.evidence,
+                samplePathGuarantee = backend.samplePathGuarantee
             )
         )
     }
