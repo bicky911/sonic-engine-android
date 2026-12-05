@@ -109,6 +109,24 @@ class AudioFidelityAssessorTest {
     }
 
     @Test
+    fun media3StartupVolumeRampInvalidatesEligibility() {
+        val assessment = AudioFidelityAssessor.assess(
+            AudioSignalPathSnapshot(
+                decodedPcmFormat = format,
+                outputPlan = plan(),
+                processing = completeAudit(
+                    mapOf(
+                        SampleProcessingOperation.MEDIA3_STARTUP_VOLUME_RAMP to SampleProcessingState.APPLIED
+                    )
+                ),
+                processingInventory = ProcessingInventoryStatus.COMPLETE
+            )
+        )
+
+        assertEquals(BitPerfectEligibility.NOT_ELIGIBLE, assessment.bitPerfectEligibility)
+    }
+
+    @Test
     fun activeEqualizerAndResamplingInvalidateEligibility() {
         val assessment = AudioFidelityAssessor.assess(
             AudioSignalPathSnapshot(
