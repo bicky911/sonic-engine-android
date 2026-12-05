@@ -24,7 +24,7 @@ class AudioFidelityAssessorTest {
         backendId = "test-output",
         backendType = OutputBackendType.NATIVE_USB,
         routeId = "test-route",
-        sourceFormat = format,
+        sourceFormat = outputFormat,
         negotiatedFormat = outputFormat,
         clockingMode = OutputClockingMode.SYNCHRONOUS,
         evidence = listOf(
@@ -37,10 +37,24 @@ class AudioFidelityAssessorTest {
         samplePathGuarantee = guarantee
     )
 
+    private fun completeAudit(
+        overrides: Map<SampleProcessingOperation, SampleProcessingState> = emptyMap()
+    ) = SampleProcessingOperation.values().map { operation ->
+        SampleProcessingStep(
+            operation = operation,
+            state = overrides[operation] ?: SampleProcessingState.NOT_APPLIED
+        )
+    }
+
     @Test
-    fun exactFormatAndPayloadPreservingPathAreOnlyEligibleForFurtherVerification() {
+    fun completeUnchangedPathIsOnlyEligibleForFurtherVerification() {
         val assessment = AudioFidelityAssessor.assess(
-            AudioSignalPathSnapshot(decodedPcmFormat = format, outputPlan = plan())
+            AudioSignalPathSnapshot(
+                decodedPcmFormat = format,
+                outputPlan = plan(),
+                processing = completeAudit(),
+                processingInventory = ProcessingInventoryStatus.COMPLETE
+            )
         )
 
         assertEquals(FidelityFormatMatch.MATCHED, assessment.formatMatch)
@@ -53,11 +67,23 @@ class AudioFidelityAssessorTest {
     }
 
     @Test
+    fun missingProcessingInventoryPreventsEligibility() {
+        val assessment = AudioFidelityAssessor.assess(
+            AudioSignalPathSnapshot(decodedPcmFormat = format, outputPlan = plan())
+        )
+
+        assertEquals(FidelityFormatMatch.MATCHED, assessment.formatMatch)
+        assertEquals(BitPerfectEligibility.UNKNOWN, assessment.bitPerfectEligibility)
+    }
+
+    @Test
     fun platformManagedAndroidOutputDoesNotGetBitPerfectEligibility() {
         val assessment = AudioFidelityAssessor.assess(
             AudioSignalPathSnapshot(
                 decodedPcmFormat = format,
-                outputPlan = plan(OutputSamplePathGuarantee.PLATFORM_MANAGED)
+                outputPlan = plan(OutputSamplePathGuarantee.PLATFORM_MANAGED),
+                processing = completeAudit(),
+                processingInventory = ProcessingInventoryStatus.COMPLETE
             )
         )
 
@@ -71,12 +97,10 @@ class AudioFidelityAssessorTest {
             AudioSignalPathSnapshot(
                 decodedPcmFormat = format,
                 outputPlan = plan(),
-                processing = listOf(
-                    SampleProcessingStep(
-                        SampleProcessingOperation.SOFTWARE_VOLUME,
-                        SampleProcessingState.APPLIED
-                    )
-                )
+                processing = completeAudit(
+                    mapOf(SampleProcessingOperation.SOFTWARE_VOLUME to SampleProcessingState.APPLIED)
+                ),
+                processingInventory = ProcessingInventoryStatus.COMPLETE
             )
         )
 
@@ -90,16 +114,13 @@ class AudioFidelityAssessorTest {
             AudioSignalPathSnapshot(
                 decodedPcmFormat = format,
                 outputPlan = plan(),
-                processing = listOf(
-                    SampleProcessingStep(
-                        SampleProcessingOperation.EQUALIZER,
-                        SampleProcessingState.APPLIED
-                    ),
-                    SampleProcessingStep(
-                        SampleProcessingOperation.SAMPLE_RATE_CONVERSION,
-                        SampleProcessingState.APPLIED
+                processing = completeAudit(
+                    mapOf(
+                        SampleProcessingOperation.EQUALIZER to SampleProcessingState.APPLIED,
+                        SampleProcessingOperation.SAMPLE_RATE_CONVERSION to SampleProcessingState.APPLIED
                     )
-                )
+                ),
+                processingInventory = ProcessingInventoryStatus.COMPLETE
             )
         )
 
@@ -112,12 +133,10 @@ class AudioFidelityAssessorTest {
             AudioSignalPathSnapshot(
                 decodedPcmFormat = format,
                 outputPlan = plan(),
-                processing = listOf(
-                    SampleProcessingStep(
-                        SampleProcessingOperation.DSP,
-                        SampleProcessingState.UNKNOWN
-                    )
-                )
+                processing = completeAudit(
+                    mapOf(SampleProcessingOperation.DSP to SampleProcessingState.UNKNOWN)
+                ),
+                processingInventory = ProcessingInventoryStatus.COMPLETE
             )
         )
 
@@ -129,7 +148,9 @@ class AudioFidelityAssessorTest {
         val assessment = AudioFidelityAssessor.assess(
             AudioSignalPathSnapshot(
                 decodedPcmFormat = format,
-                outputPlan = plan(outputFormat = format.copy(sampleRateHz = 48_000))
+                outputPlan = plan(outputFormat = format.copy(sampleRateHz = 48_000)),
+                processing = completeAudit(),
+                processingInventory = ProcessingInventoryStatus.COMPLETE
             )
         )
 
@@ -141,6 +162,7 @@ class AudioFidelityAssessorTest {
     fun androidHalReportDoesNotImplyUsbOrDacVerification() {
         val evidence = FidelityVerificationEvidence(
             stage = FidelityVerificationStage.ANDROID_HAL_BIT_PERFECT_REPORTED,
+            method = FidelityVerificationMethod.ANDROID_HAL_REPORT,
             evidence = CapabilityEvidence(
                 source = CapabilityEvidenceSource.ANDROID_API,
                 level = CapabilityEvidenceLevel.OBSERVED,
@@ -174,6 +196,7 @@ class AudioFidelityAssessorTest {
     fun usbAndDacVerificationNeedSeparatePhysicalEvidence() {
         val usb = FidelityVerificationEvidence(
             stage = FidelityVerificationStage.USB_TRANSPORT_VERIFIED,
+            method = FidelityVerificationMethod.USB_PAYLOAD_CAPTURE_AND_COMPARE,
             evidence = CapabilityEvidence(
                 source = CapabilityEvidenceSource.PHYSICAL_TEST,
                 level = CapabilityEvidenceLevel.PHYSICALLY_TESTED,
@@ -183,6 +206,7 @@ class AudioFidelityAssessorTest {
         )
         val dac = FidelityVerificationEvidence(
             stage = FidelityVerificationStage.DAC_SIDE_DIGITAL_VERIFIED,
+            method = FidelityVerificationMethod.DAC_DIGITAL_CAPTURE_AND_COMPARE,
             evidence = CapabilityEvidence(
                 source = CapabilityEvidenceSource.PHYSICAL_TEST,
                 level = CapabilityEvidenceLevel.PHYSICALLY_TESTED,
@@ -195,6 +219,8 @@ class AudioFidelityAssessorTest {
             AudioSignalPathSnapshot(
                 decodedPcmFormat = format,
                 outputPlan = plan(),
+                processing = completeAudit(),
+                processingInventory = ProcessingInventoryStatus.COMPLETE,
                 verificationEvidence = listOf(usb, dac)
             )
         )
@@ -207,12 +233,23 @@ class AudioFidelityAssessorTest {
     fun usbTransportCannotBeMarkedVerifiedByDescriptorEvidenceAlone() {
         FidelityVerificationEvidence(
             stage = FidelityVerificationStage.USB_TRANSPORT_VERIFIED,
+            method = FidelityVerificationMethod.USB_PAYLOAD_CAPTURE_AND_COMPARE,
             evidence = CapabilityEvidence(
                 source = CapabilityEvidenceSource.USB_DESCRIPTOR,
                 level = CapabilityEvidenceLevel.DECLARED,
                 description = "Advertises a PCM profile"
             ),
             scope = "Descriptor only"
+        )
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun completeInventoryCannotOmitUninspectedOperations() {
+        AudioSignalPathSnapshot(
+            decodedPcmFormat = format,
+            outputPlan = plan(),
+            processing = emptyList(),
+            processingInventory = ProcessingInventoryStatus.COMPLETE
         )
     }
 }
