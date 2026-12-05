@@ -64,4 +64,4 @@ This is an early foundation, not a release candidate. It does not yet include au
 
 ## CI toolchain note
 
-The CI workflow installs the Android 17 / API 37 preview SDK from the Android SDK canary channel for compilation. The app still targets API 36 at this stage so Android 17 runtime behavior changes are not opted into before dedicated compatibility testing.
+The CI workflow compiles against the stable Android 16 / API 36 SDK. The app retains a minimum Android version of API 26 and is expected to install on newer Android versions, including API 37; runtime compatibility still needs physical-device testing. We will move the compile SDK forward when the newer platform is reliably available to hosted builds.
