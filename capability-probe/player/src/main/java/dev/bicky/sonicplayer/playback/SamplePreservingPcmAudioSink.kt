@@ -80,6 +80,9 @@ class SamplePreservingPcmAudioSink(
     private var playWhenReady = false
 
     private var inputBuffer: ByteBuffer? = null
+    private var activeInputPresentationTimeUs = C.TIME_UNSET
+    private var activeInputFrameCount = 0L
+    private var expectedNextInputPresentationTimeUs = C.TIME_UNSET
     private var outputBuffer: ByteBuffer = AudioProcessor.EMPTY_BUFFER
     private var outputBufferFrames = 0L
     private var outputBufferPresentationTimeUs = C.TIME_UNSET
@@ -321,9 +324,31 @@ class SamplePreservingPcmAudioSink(
             )
 
         if (inputBuffer == null) {
+            val bytesPerFrame = bytesPerFrame(configuration.format)
+            if (bytesPerFrame <= 0 || buffer.remaining() % bytesPerFrame != 0) {
+                throw AudioSink.WriteException(
+                    AudioTrack.ERROR_BAD_VALUE,
+                    configuration.format,
+                    false
+                )
+            }
+
+            val inputPtsUs = safeAdd(presentationTimeUs, outputStreamOffsetUs)
             if (!streamStarted) {
                 prepareStreamTiming(configuration.format, presentationTimeUs)
+            } else if (expectedNextInputPresentationTimeUs != C.TIME_UNSET) {
+                val timingDeltaUs = inputPtsUs - expectedNextInputPresentationTimeUs
+                if (timingDeltaUs > TIMESTAMP_DISCONTINUITY_TOLERANCE_US ||
+                    timingDeltaUs < -TIMESTAMP_DISCONTINUITY_TOLERANCE_US
+                ) {
+                    streamStartPresentationTimeUs =
+                        safeAdd(streamStartPresentationTimeUs, timingDeltaUs)
+                    audioSinkListener?.onPositionDiscontinuity()
+                }
             }
+
+            activeInputPresentationTimeUs = inputPtsUs
+            activeInputFrameCount = buffer.remaining().toLong() / bytesPerFrame
             inputBuffer = buffer
         } else {
             check(inputBuffer === buffer) {
@@ -338,6 +363,15 @@ class SamplePreservingPcmAudioSink(
         drainProcessorOutput()
 
         if (fullyConsumed) {
+            expectedNextInputPresentationTimeUs = safeAdd(
+                activeInputPresentationTimeUs,
+                framesToDurationUs(
+                    activeInputFrameCount,
+                    configuration.format.sampleRate
+                )
+            )
+            activeInputPresentationTimeUs = C.TIME_UNSET
+            activeInputFrameCount = 0L
             inputBuffer = null
             return true
         }
@@ -509,6 +543,9 @@ class SamplePreservingPcmAudioSink(
             trimmingProcessor.flush()
         }
         inputBuffer = null
+        activeInputPresentationTimeUs = C.TIME_UNSET
+        activeInputFrameCount = 0L
+        expectedNextInputPresentationTimeUs = C.TIME_UNSET
         outputBuffer = AudioProcessor.EMPTY_BUFFER
         outputBufferFrames = 0L
         outputBufferPresentationTimeUs = C.TIME_UNSET
@@ -928,6 +965,9 @@ class SamplePreservingPcmAudioSink(
         streamStarted = false
         streamStartPresentationTimeUs = C.TIME_UNSET
         streamOutputFrames = 0L
+        expectedNextInputPresentationTimeUs = C.TIME_UNSET
+        activeInputPresentationTimeUs = C.TIME_UNSET
+        activeInputFrameCount = 0L
     }
 
     private fun safeAdd(left: Long, right: Long): Long = when {
@@ -939,6 +979,7 @@ class SamplePreservingPcmAudioSink(
     companion object {
         private const val MAX_TRIM_BUFFER_BYTES = 16L * 1024L * 1024L
         private const val SEEK_START_TOLERANCE_US = 2_000L
+        private const val TIMESTAMP_DISCONTINUITY_TOLERANCE_US = 200_000L
         private val EMPTY_FORMAT = Format.Builder().build()
     }
 }
