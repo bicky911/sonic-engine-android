@@ -378,8 +378,8 @@ class SamplePreservingPcmAudioSink(
                     trimmingProcessor.queueEndOfStream()
                     timestampDiscontinuityDrainPending = true
                     timestampDiscontinuityFormat = configuration.format
-                    if (!finishTimestampDiscontinuity()) return false
                     audioSinkListener?.onPositionDiscontinuity()
+                    if (!finishTimestampDiscontinuity()) return false
                 }
             }
 
