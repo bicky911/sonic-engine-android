@@ -11,7 +11,7 @@ import dev.bicky.sonicplayer.audio.output.AndroidPreferredMixerMedia3OutputProvi
  * Keeps Media3's standard decoders/renderers while injecting Sonic's USB-aware
  * AudioOutputProvider into DefaultAudioSink.
  */
-@UnstableApi
+@OptIn(UnstableApi::class)
 class SonicRenderersFactory(
     context: Context,
     private val audioOutputProvider: AndroidPreferredMixerMedia3OutputProvider
