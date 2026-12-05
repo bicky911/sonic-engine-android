@@ -154,12 +154,15 @@ class SamplePreservingPcmAudioSink(
             return AudioSink.SINK_FORMAT_UNSUPPORTED
         }
         return runCatching {
-            val support = audioOutputProvider.getFormatSupport(buildFormatConfig(format))
-            if (support.supportLevel == AudioOutputProvider.FORMAT_SUPPORTED_DIRECTLY) {
-                AudioSink.SINK_FORMAT_SUPPORTED_DIRECTLY
-            } else {
-                AudioSink.SINK_FORMAT_UNSUPPORTED
+            val formatConfig = buildFormatConfig(format)
+            val support = audioOutputProvider.getFormatSupport(formatConfig)
+            if (support.supportLevel != AudioOutputProvider.FORMAT_SUPPORTED_DIRECTLY) {
+                return@runCatching AudioSink.SINK_FORMAT_UNSUPPORTED
             }
+
+            val outputConfig = audioOutputProvider.getOutputConfig(formatConfig)
+            validateExactOutputFormat(format, outputConfig)
+            AudioSink.SINK_FORMAT_SUPPORTED_DIRECTLY
         }.getOrDefault(AudioSink.SINK_FORMAT_UNSUPPORTED)
     }
 
