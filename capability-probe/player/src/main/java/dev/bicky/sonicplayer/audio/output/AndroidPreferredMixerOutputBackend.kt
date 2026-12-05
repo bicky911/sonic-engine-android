@@ -144,10 +144,13 @@ class AndroidPreferredMixerOutputBackend(
             "An Android preferred-mixer session already owns this USB sink in this process."
         }
 
-        val previousPreference = audioManager.getPreferredMixerAttributes(attributes, device)
+        var previousPreference: AudioMixerAttributes? = null
+        var previousPreferenceRead = false
         var preferenceApplied = false
         var track: AudioTrack? = null
         try {
+            previousPreference = audioManager.getPreferredMixerAttributes(attributes, device)
+            previousPreferenceRead = true
             preferenceApplied = audioManager.setPreferredMixerAttributes(attributes, device, mixer)
             check(preferenceApplied) {
                 "Android refused the preferred mixer attributes for this USB sink."
@@ -186,14 +189,20 @@ class AndroidPreferredMixerOutputBackend(
             )
         } catch (failure: Throwable) {
             runCatching { track?.release() }.onFailure(failure::addSuppressed)
-            if (preferenceApplied) {
-                runCatching {
-                    check(restorePreferredMixerOrConfirm(attributes, device, previousPreference)) {
-                        "Android did not confirm restoration of the previous preferred mixer attributes."
-                    }
-                }.onFailure(failure::addSuppressed)
+            var restored = !preferenceApplied
+            if (preferenceApplied && previousPreferenceRead) {
+                restored = runCatching {
+                    restorePreferredMixerOrConfirm(attributes, device, previousPreference)
+                }.onFailure(failure::addSuppressed).getOrDefault(false)
+                if (!restored) {
+                    failure.addSuppressed(
+                        IllegalStateException(
+                            "The previous preferred mixer state could not be restored; this process will block another session on this USB route."
+                        )
+                    )
+                }
             }
-            ActiveUsbMixerRegistry.release(device.id)
+            if (restored) ActiveUsbMixerRegistry.release(device.id)
             throw failure
         }
     }
