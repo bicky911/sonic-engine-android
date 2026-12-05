@@ -24,6 +24,7 @@ import dev.bicky.sonicplayer.audio.output.SampleProcessingState
 import dev.bicky.sonicplayer.audio.output.SampleProcessingStep
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.ArrayDeque
 
 /**
  * PCM-only Media3 sink.
@@ -51,6 +52,11 @@ class SamplePreservingPcmAudioSink(
         val format: Format,
         val formatConfig: AudioOutputProvider.FormatConfig,
         val outputConfig: AudioOutputProvider.OutputConfig
+    )
+
+    private data class MediaPositionCheckpoint(
+        val outputFramePosition: Long,
+        val mediaTimeUs: Long
     )
 
     private var audioOutputProvider: AudioOutputProvider = outputProvider
@@ -95,7 +101,8 @@ class SamplePreservingPcmAudioSink(
 
     /** Cumulative frames written to the current AudioOutput since its creation. */
     private var writtenFrames = 0L
-    private var outputMediaTimeBaseUs = C.TIME_UNSET
+    private val mediaPositionCheckpoints = ArrayDeque<MediaPositionCheckpoint>()
+    private var mediaTimeAnchorPending = true
     private var lastFeedTimeMs = 0L
     private var endOfStreamRequested = false
     private var endOfStreamHandled = false
@@ -168,12 +175,27 @@ class SamplePreservingPcmAudioSink(
 
     override fun getCurrentPositionUs(sourceEnded: Boolean): Long {
         val output = audioOutput ?: return AudioSink.CURRENT_POSITION_NOT_SET
-        val base = outputMediaTimeBaseUs
-        val position = output.positionUs
-        if (base == C.TIME_UNSET || position == C.TIME_UNSET) {
+        val positionUs = output.positionUs
+        val sampleRate = output.sampleRate
+        if (positionUs == C.TIME_UNSET || sampleRate <= 0) {
             return AudioSink.CURRENT_POSITION_NOT_SET
         }
-        return safeAdd(base, position.coerceAtLeast(0L))
+
+        val playedFrames = positionUs.coerceAtLeast(0L) * sampleRate / C.MICROS_PER_SECOND
+        while (mediaPositionCheckpoints.size > 1) {
+            val nextCheckpoint = mediaPositionCheckpoints.elementAt(1)
+            if (nextCheckpoint.outputFramePosition > playedFrames) break
+            mediaPositionCheckpoints.removeFirst()
+        }
+
+        val checkpoint = mediaPositionCheckpoints.peekFirst()
+            ?: return AudioSink.CURRENT_POSITION_NOT_SET
+        val framesSinceCheckpoint =
+            (playedFrames - checkpoint.outputFramePosition).coerceAtLeast(0L)
+        return safeAdd(
+            checkpoint.mediaTimeUs,
+            framesToDurationUs(framesSinceCheckpoint, sampleRate)
+        )
     }
 
     override fun configure(audioSinkConfig: AudioSink.AudioSinkConfig) {
@@ -346,6 +368,7 @@ class SamplePreservingPcmAudioSink(
                 ) {
                     streamStartPresentationTimeUs =
                         safeAdd(streamStartPresentationTimeUs, timingDeltaUs)
+                    mediaTimeAnchorPending = true
                     audioSinkListener?.onPositionDiscontinuity()
                 }
             }
@@ -795,8 +818,16 @@ class SamplePreservingPcmAudioSink(
                     streamStartPresentationTimeUs,
                     framesToDurationUs(streamOutputFrames, configuration.format.sampleRate)
                 )
-                if (outputMediaTimeBaseUs == C.TIME_UNSET) {
-                    outputMediaTimeBaseUs = outputBufferPresentationTimeUs
+                if (mediaTimeAnchorPending) {
+                    val checkpoint = MediaPositionCheckpoint(
+                        outputFramePosition = writtenFrames,
+                        mediaTimeUs = outputBufferPresentationTimeUs
+                    )
+                    val previousCheckpoint = mediaPositionCheckpoints.peekLast()
+                    if (previousCheckpoint != checkpoint) {
+                        mediaPositionCheckpoints.addLast(checkpoint)
+                    }
+                    mediaTimeAnchorPending = false
                 }
             }
 
@@ -903,7 +934,8 @@ class SamplePreservingPcmAudioSink(
         audioOutput = null
         audioOutputConfig = null
         writtenFrames = 0L
-        outputMediaTimeBaseUs = C.TIME_UNSET
+        mediaPositionCheckpoints.clear()
+        mediaTimeAnchorPending = true
     }
 
     private fun validateExactOutputFormat(
@@ -968,6 +1000,7 @@ class SamplePreservingPcmAudioSink(
         streamStarted = false
         streamStartPresentationTimeUs = C.TIME_UNSET
         streamOutputFrames = 0L
+        mediaTimeAnchorPending = true
         expectedNextInputPresentationTimeUs = C.TIME_UNSET
         activeInputPresentationTimeUs = C.TIME_UNSET
         activeInputFrameCount = 0L
