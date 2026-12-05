@@ -25,7 +25,7 @@ import java.util.concurrent.Executors
 class MainActivity : Activity() {
     private val worker = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val usbPermissionAction by lazy { "$" + packageName + ".USB_PERMISSION" }
+    private val usbPermissionAction by lazy { packageName + ".USB_PERMISSION" }
 
     private lateinit var repository: AudioCapabilityRepository
     private lateinit var usbRepository: UsbDescriptorRepository
@@ -60,8 +60,8 @@ class MainActivity : Activity() {
             if (granted) {
                 runUsbInspection(grantedDevice)
             } else {
-                usbStatusText.text = "USB permission was denied. No descriptor access was attempted."
                 renderUsbDevices()
+                usbStatusText.text = "USB permission was denied. No descriptor access was attempted."
             }
         }
     }
@@ -363,8 +363,8 @@ class MainActivity : Activity() {
         }
 
         pendingUsbDevice = device
-        usbStatusText.text = "Waiting for Android's USB permission prompt…"
         renderUsbDevices()
+        usbStatusText.text = "Waiting for Android's USB permission prompt…"
 
         try {
             val permissionIntent = Intent(usbPermissionAction).setPackage(packageName)
@@ -410,6 +410,12 @@ class MainActivity : Activity() {
                         }
                     }
                     renderUsbDevices()
+                    usbStatusText.text = if (result.isSuccess) {
+                        "USB descriptor inspection finished. Review the report below."
+                    } else {
+                        "USB descriptor inspection failed: " +
+                            (result.exceptionOrNull()?.message ?: result.exceptionOrNull()?.javaClass?.simpleName ?: "unknown error")
+                    }
                     runPendingRefresh()
                 }
             }
@@ -540,7 +546,4 @@ class MainActivity : Activity() {
         }
     }
 
-    companion object {
-        private const val TAG = "SonicProbe"
-    }
 }
