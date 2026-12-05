@@ -4,12 +4,16 @@ import android.content.Context
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
 import dev.bicky.sonicplayer.audio.output.AndroidPreferredMixerMedia3OutputProvider
 
 /**
- * Keeps Media3's standard decoders/renderers while routing decoded PCM through
- * Sonic's PCM-only sink. The sink bypasses DefaultAudioSink's app-side startup
- * ramp; it does not claim Android/HAL/USB/DAC bit-perfect verification.
+ * Uses Media3's maintained AudioSink path while Sonic's custom PCM sink remains
+ * under investigation. The USB-aware AudioOutputProvider is retained, but the
+ * standard Media3 processing and volume behavior are restored for safer playback.
+ *
+ * This configuration does not claim application-side sample preservation or
+ * end-to-end bit-perfect output.
  */
 @OptIn(UnstableApi::class)
 class SonicRenderersFactory(
@@ -17,10 +21,13 @@ class SonicRenderersFactory(
     private val audioOutputProvider: AndroidPreferredMixerMedia3OutputProvider
 ) : DefaultRenderersFactory(context) {
 
-    @Suppress("UNUSED_PARAMETER")
     override fun buildAudioSink(
         context: Context,
         enableFloatOutput: Boolean,
         enableAudioOutputPlaybackParams: Boolean
-    ): AudioSink = SamplePreservingPcmAudioSink(audioOutputProvider)
+    ): AudioSink = DefaultAudioSink.Builder(context)
+        .setEnableFloatOutput(enableFloatOutput)
+        .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
+        .setAudioOutputProvider(audioOutputProvider)
+        .build()
 }
