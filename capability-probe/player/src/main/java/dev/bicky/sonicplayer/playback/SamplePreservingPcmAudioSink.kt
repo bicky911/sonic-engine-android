@@ -457,6 +457,7 @@ class SamplePreservingPcmAudioSink(
         endOfStreamHandled && !hasPendingData() && !outputBuffer.hasRemaining()
 
     override fun hasPendingData(): Boolean {
+        if (inputBuffer != null || outputBuffer.hasRemaining()) return true
         val output = audioOutput ?: return false
         if (writtenFrames == 0L) return false
         val positionUs = output.positionUs
