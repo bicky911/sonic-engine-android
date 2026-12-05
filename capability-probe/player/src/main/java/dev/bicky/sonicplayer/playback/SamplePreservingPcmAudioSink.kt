@@ -89,6 +89,8 @@ class SamplePreservingPcmAudioSink(
     private var activeInputPresentationTimeUs = C.TIME_UNSET
     private var activeInputFrameCount = 0L
     private var expectedNextInputPresentationTimeUs = C.TIME_UNSET
+    private var timestampDiscontinuityDrainPending = false
+    private var timestampDiscontinuityFormat: Format? = null
     private var outputBuffer: ByteBuffer = AudioProcessor.EMPTY_BUFFER
     private var outputBufferFrames = 0L
     private var outputBufferPresentationTimeUs = C.TIME_UNSET
@@ -327,6 +329,9 @@ class SamplePreservingPcmAudioSink(
         if (!drainProcessorOutput()) {
             return false
         }
+        if (timestampDiscontinuityDrainPending && !finishTimestampDiscontinuity()) {
+            return false
+        }
 
         if (discontinuityPending && inputBuffer == null) {
             // A stream reconfiguration already resets stream timing and arms
@@ -366,9 +371,14 @@ class SamplePreservingPcmAudioSink(
                 if (timingDeltaUs > TIMESTAMP_DISCONTINUITY_TOLERANCE_US ||
                     timingDeltaUs < -TIMESTAMP_DISCONTINUITY_TOLERANCE_US
                 ) {
-                    streamStartPresentationTimeUs =
-                        safeAdd(streamStartPresentationTimeUs, timingDeltaUs)
-                    mediaTimeAnchorPending = true
+                    // Finish the old segment with its held trimmer tail before
+                    // arming a fresh encoder-delay/padding state for the new PTS.
+                    // Otherwise old tail samples would inherit the new segment's
+                    // presentation timestamp.
+                    trimmingProcessor.queueEndOfStream()
+                    timestampDiscontinuityDrainPending = true
+                    timestampDiscontinuityFormat = configuration.format
+                    if (!finishTimestampDiscontinuity()) return false
                     audioSinkListener?.onPositionDiscontinuity()
                 }
             }
@@ -707,6 +717,24 @@ class SamplePreservingPcmAudioSink(
         flush()
     }
 
+    private fun finishTimestampDiscontinuity(): Boolean {
+        val format = timestampDiscontinuityFormat ?: return true
+        if (!drainProcessorOutput()) return false
+        if (!trimmingProcessor.isEnded()) return false
+
+        configureTrimmer(
+            format,
+            startTrimFrames = 0,
+            endTrimFrames = format.encoderPadding.coerceAtLeast(0)
+        )
+        trimmingProcessor.flush()
+        timestampDiscontinuityDrainPending = false
+        timestampDiscontinuityFormat = null
+        resetStreamTiming()
+        seekStartDetectionPending = true
+        return true
+    }
+
     private fun configureTrimmer(
         format: Format,
         startTrimFrames: Int,
@@ -1002,6 +1030,8 @@ class SamplePreservingPcmAudioSink(
         streamOutputFrames = 0L
         mediaTimeAnchorPending = true
         expectedNextInputPresentationTimeUs = C.TIME_UNSET
+        timestampDiscontinuityDrainPending = false
+        timestampDiscontinuityFormat = null
         activeInputPresentationTimeUs = C.TIME_UNSET
         activeInputFrameCount = 0L
     }
