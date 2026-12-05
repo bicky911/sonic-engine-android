@@ -127,6 +127,27 @@ class AudioFidelityAssessorTest {
     }
 
     @Test
+    fun media3DefaultAudioSinkProfileIsNotEligibleForBitPerfectOutput() {
+        val assessment = AudioFidelityAssessor.assess(
+            AudioSignalPathSnapshot(
+                decodedPcmFormat = format,
+                outputPlan = plan(
+                    OutputSamplePathGuarantee.ANDROID_BIT_PERFECT_MIXER_SUPPORTED
+                ),
+                processing = Media3DefaultAudioSinkFidelityProfile.knownProcessing,
+                processingInventory = Media3DefaultAudioSinkFidelityProfile.processingInventory
+            )
+        )
+
+        assertEquals(BitPerfectEligibility.NOT_ELIGIBLE, assessment.bitPerfectEligibility)
+        assertTrue(
+            assessment.reasons.any {
+                it.contains("MEDIA3_STARTUP_VOLUME_RAMP")
+            }
+        )
+    }
+
+    @Test
     fun activeEqualizerAndResamplingInvalidateEligibility() {
         val assessment = AudioFidelityAssessor.assess(
             AudioSignalPathSnapshot(
