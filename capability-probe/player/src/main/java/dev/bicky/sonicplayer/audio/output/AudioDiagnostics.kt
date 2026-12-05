@@ -2,10 +2,14 @@ package dev.bicky.sonicplayer.audio.output
 
 import android.media.AudioDeviceInfo
 import android.media.AudioFormat
+import android.media.AudioMixerAttributes
+import android.media.AudioTrack
 import android.os.Build
 import androidx.media3.common.Format
 import androidx.media3.exoplayer.audio.AudioOutput
 import androidx.media3.exoplayer.audio.AudioOutputProvider
+import androidx.media3.exoplayer.audio.AudioTrackAudioOutput
+import java.lang.ref.WeakReference
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -29,12 +33,17 @@ data class AudioDiagnosticsSnapshot(
     val activeRoute: String =
         "UNKNOWN — Media3 AudioOutput does not expose the AudioTrack routed-device value",
     val mixerPreference: String = "Not evaluated",
+    val supportedMixerProfiles: String = "Not evaluated",
     val appSoftwareVolume: Float = 0.08f,
+    val playbackStatus: String = "Not evaluated",
     val processingInventory: String =
         "INCOMPLETE — downstream Android/HAL/USB/DAC processing is not fully inspectable"
 )
 
 object AudioDiagnosticsStore {
+    @Volatile
+    private var liveAudioTrack: WeakReference<AudioTrack>? = null
+
     @Volatile
     private var current = AudioDiagnosticsSnapshot(
         capturedAtMs = System.currentTimeMillis(),
@@ -46,7 +55,14 @@ object AudioDiagnosticsStore {
     )
 
     val snapshot: AudioDiagnosticsSnapshot
-        get() = current
+        get() {
+            val base = current
+            val track = liveAudioTrack?.get() ?: return base
+            return base.copy(
+                activeRoute = describeActiveRoute(track),
+                runtimeOutput = describeRuntimeTrack(track, base.runtimeOutput)
+            )
+        }
 
     @Synchronized
     private fun update(transform: (AudioDiagnosticsSnapshot) -> AudioDiagnosticsSnapshot) {
@@ -101,7 +117,25 @@ object AudioDiagnosticsStore {
         }
     }
 
+    fun recordMixerProfiles(device: AudioDeviceInfo, profiles: List<AudioMixerAttributes>?) {
+        val summary = profiles.orEmpty().joinToString("; ") { profile ->
+            val behavior = if (
+                profile.mixerBehavior == AudioMixerAttributes.MIXER_BEHAVIOR_BIT_PERFECT
+            ) "BIT_PERFECT" else "DEFAULT"
+            val format = profile.format
+            "$behavior ${format.sampleRate} Hz / ${encodingName(format.encoding)} / ${channelMaskName(format.channelMask)}"
+        }.ifBlank { "No mixer profiles returned by Android for this USB device." }
+        update {
+            it.copy(
+                preferredUsbDevice = describeDevice(device),
+                supportedMixerProfiles = summary
+            )
+        }
+    }
+
     fun recordAudioOutputCreated(output: AudioOutput) {
+        val track = (output as? AudioTrackAudioOutput)?.audioTrack
+        if (track != null) liveAudioTrack = WeakReference(track)
         update {
             it.copy(
                 runtimeOutput = buildString {
@@ -116,10 +150,49 @@ object AudioDiagnosticsStore {
                     append("; speed=")
                     append(output.playbackParameters.speed)
                     append("x")
+                    if (track != null) append("; ").append(describeRuntimeTrack(track, ""))
+                },
+                activeRoute = track?.let(::describeActiveRoute) ?: it.activeRoute
+            )
+        }
+    }
+
+    fun recordPlaybackStatus(state: String, playWhenReady: Boolean, isPlaying: Boolean, error: String?) {
+        update {
+            it.copy(
+                playbackStatus = buildString {
+                    append(state)
+                    append("; playWhenReady=")
+                    append(playWhenReady)
+                    append("; isPlaying=")
+                    append(isPlaying)
+                    if (!error.isNullOrBlank()) append("; error=").append(error)
                 }
             )
         }
     }
+
+    private fun describeRuntimeTrack(track: AudioTrack, fallback: String): String = runCatching {
+        val effective = track.bufferSizeInFrames
+        val capacity = track.bufferCapacityInFrames
+        val threshold = if (Build.VERSION.SDK_INT >= 31) track.startThresholdInFrames else -1
+        "AudioTrack effective buffer=${effective} frames, capacity=${capacity} frames" +
+            (if (threshold >= 0) ", start threshold=${threshold} frames" else "") +
+            ", underruns=${track.underrunCount}, playState=${track.playState}, state=${track.state}"
+    }.getOrDefault(fallback)
+
+    private fun describeActiveRoute(track: AudioTrack): String = runCatching {
+        if (track.playState != AudioTrack.PLAYSTATE_PLAYING) {
+            return@runCatching "NOT CURRENTLY QUERYABLE — AudioTrack is not playing; route queries are valid during playback."
+        }
+        val devices = if (Build.VERSION.SDK_INT >= 36) {
+            track.routedDevices
+        } else {
+            listOfNotNull(track.routedDevice)
+        }
+        devices.joinToString(", ") { describeDevice(it) }
+            .ifBlank { "NO ROUTED DEVICE REPORTED while AudioTrack is playing" }
+    }.getOrElse { "ROUTE QUERY FAILED — ${it.javaClass.simpleName}: ${it.message}" }
 
     fun recordRoutingRequest(device: AudioDeviceInfo?) {
         update {
@@ -138,8 +211,12 @@ object AudioDiagnosticsStore {
     }
 
     fun recordAudioOutputReleased() {
+        liveAudioTrack = null
         update {
-            it.copy(runtimeOutput = "AudioOutput released; no live output instance")
+            it.copy(
+                runtimeOutput = "AudioOutput released; no live output instance",
+                activeRoute = "No active AudioTrack"
+            )
         }
     }
 
@@ -207,7 +284,10 @@ object AudioDiagnosticsFormatter {
         appendLine()
         appendLine("ANDROID MIXER")
         appendLine(snapshot.mixerPreference)
+        appendLine("USB MIXER PROFILES")
+        appendLine(snapshot.supportedMixerProfiles)
         appendLine("App software gain: ${(snapshot.appSoftwareVolume * 100f).toInt()}% (temporary test limit 50%)")
+        appendLine("Playback state: ${snapshot.playbackStatus}")
         appendLine()
         appendLine("PROCESSING INVENTORY")
         appendLine(snapshot.processingInventory)
