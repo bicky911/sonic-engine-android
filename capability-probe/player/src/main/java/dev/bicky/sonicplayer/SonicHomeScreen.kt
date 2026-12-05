@@ -133,6 +133,19 @@ fun SonicHomeScreen(
             controller.volume = volume
         }
         AudioDiagnosticsStore.recordPlayerVolume(volume)
+        val playerState = when (controller?.playbackState) {
+            Player.STATE_IDLE -> "IDLE"
+            Player.STATE_BUFFERING -> "BUFFERING"
+            Player.STATE_READY -> "READY"
+            Player.STATE_ENDED -> "ENDED"
+            else -> "UNKNOWN"
+        }
+        AudioDiagnosticsStore.recordPlaybackStatus(
+            state = playerState,
+            playWhenReady = controller?.playWhenReady == true,
+            isPlaying = isPlaying,
+            error = playbackError
+        )
         if (!isSeeking) {
             positionMs = controller?.currentPosition?.coerceAtLeast(0L) ?: 0L
         }
