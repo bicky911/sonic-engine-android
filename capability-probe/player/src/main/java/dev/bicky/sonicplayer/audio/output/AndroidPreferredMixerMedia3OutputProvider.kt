@@ -79,7 +79,6 @@ class AndroidPreferredMixerMedia3OutputProvider(
                     sameAudioFormat(profile.format, requestedFormat)
             }
         }.getOrNull() ?: return createOutputRoutedToUsb(config, device)
-            ?: return createOutputRoutedToUsb(config, device)
 
         val lease = PreferredMixerPreferenceLeases.acquire(
             audioManager = audioManager,
