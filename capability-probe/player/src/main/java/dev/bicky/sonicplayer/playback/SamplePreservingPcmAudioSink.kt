@@ -115,7 +115,7 @@ class SamplePreservingPcmAudioSink(
 
     override fun setPlayerId(playerId: PlayerId?) {
         this.playerId = playerId
-        audioOutput?.setPlayerId(playerId)
+        playerId?.let { audioOutput?.setPlayerId(it) }
     }
 
     override fun setClock(clock: Clock) {
@@ -190,7 +190,7 @@ class SamplePreservingPcmAudioSink(
         encodedAccessUnitCount: Int
     ): Boolean {
         val format = configuredFormat
-            ?: throw AudioSink.WriteException(AudioTrack.ERROR_INVALID_OPERATION, Format.EMPTY, false)
+            ?: throw AudioSink.WriteException(AudioTrack.ERROR_INVALID_OPERATION, Format.Builder().build(), false)
 
         if (encodedAccessUnitCount != 1) {
             throw AudioSink.WriteException(AudioTrack.ERROR_BAD_VALUE, format, false)
@@ -413,7 +413,7 @@ class SamplePreservingPcmAudioSink(
                 "Unable to initialize the PCM AudioOutput.",
                 AudioTrack.STATE_UNINITIALIZED,
                 format,
-                failure.isRecoverable,
+                false,
                 failure
             )
         }
@@ -433,7 +433,7 @@ class SamplePreservingPcmAudioSink(
         )
         output.setVolume(volume)
         output.setPlaybackParameters(playbackParameters)
-        output.setPlayerId(playerId)
+        playerId?.let(output::setPlayerId)
         auxEffectInfo?.let {
             output.attachAuxEffect(it.effectId)
             output.setAuxEffectSendLevel(it.sendLevel)
