@@ -22,9 +22,10 @@ import java.util.concurrent.atomic.AtomicBoolean
  * Android reports an exact matching BIT_PERFECT mixer profile, requests that
  * mixer behavior for the created output.
  *
- * This does not make the complete Media3 path bit-perfect: DefaultAudioSink
- * applies a 20 ms PCM startup volume ramp before AudioOutput.write(). The
- * fidelity assessor must keep that path NOT_ELIGIBLE while this sink is used.
+ * This provider is now used by Sonic's custom PCM sink, which bypasses
+ * DefaultAudioSink's 20 ms startup volume ramp. Android AudioTrack/HAL/USB/DAC
+ * processing is still not proven to preserve samples, so mixer preference
+ * readback must never be presented as end-to-end bit-perfect verification.
  */
 @OptIn(UnstableApi::class)
 @TargetApi(34)
