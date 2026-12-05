@@ -98,13 +98,13 @@ class UsbDescriptorParserTest {
     @Test
     fun preservesUnknownDescriptorTypesInsteadOfDroppingThem() {
         val raw = descriptorStream(
-            byteArrayOf(2, 0x30.toByte())
+            byteArrayOf(2, 0xFF.toByte())
         )
 
         val result = parseUsbDescriptors(raw)
 
         assertEquals("OK", result.status)
-        assertTrue(result.unknownDescriptorTypes.contains(0x30))
+        assertTrue(result.unknownDescriptorTypes.contains(0xFF))
     }
 
     @Test
