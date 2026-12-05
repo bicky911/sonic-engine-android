@@ -1,0 +1,215 @@
+package dev.bicky.sonicplayer.audio.output
+
+import android.media.AudioDeviceInfo
+import android.media.AudioFormat
+import android.os.Build
+import androidx.media3.common.Format
+import androidx.media3.exoplayer.audio.AudioOutput
+import androidx.media3.exoplayer.audio.AudioOutputProvider
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * Point-in-time observations exposed by the app and Android APIs.
+ *
+ * These values describe requests and API readbacks, not a verified physical
+ * route or proof that PCM samples reach a DAC unchanged.
+ */
+data class AudioDiagnosticsSnapshot(
+    val capturedAtMs: Long,
+    val device: String,
+    val androidVersion: String,
+    val preferredUsbDevice: String = "Not evaluated",
+    val usbDiscovery: String = "Waiting for playback service",
+    val sourcePcmFormat: String = "No decoded PCM format observed yet",
+    val configuredOutput: String = "No AudioOutput configuration observed yet",
+    val runtimeOutput: String = "No AudioOutput has been created yet",
+    val routingRequest: String = "No routing request observed yet",
+    val activeRoute: String =
+        "UNKNOWN — Media3 AudioOutput does not expose the AudioTrack routed-device value",
+    val mixerPreference: String = "Not evaluated",
+    val processingInventory: String =
+        "INCOMPLETE — downstream Android/HAL/USB/DAC processing is not fully inspectable"
+)
+
+object AudioDiagnosticsStore {
+    @Volatile
+    private var current = AudioDiagnosticsSnapshot(
+        capturedAtMs = System.currentTimeMillis(),
+        device = listOf(Build.MANUFACTURER, Build.MODEL)
+            .filter { it.isNotBlank() }
+            .joinToString(" ")
+            .ifBlank { "Unknown Android device" },
+        androidVersion = "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})"
+    )
+
+    val snapshot: AudioDiagnosticsSnapshot
+        get() = current
+
+    @Synchronized
+    private fun update(transform: (AudioDiagnosticsSnapshot) -> AudioDiagnosticsSnapshot) {
+        current = transform(current).copy(capturedAtMs = System.currentTimeMillis())
+    }
+
+    fun recordUsbSelection(device: AudioDeviceInfo?, note: String) {
+        update { previous ->
+            previous.copy(
+                preferredUsbDevice = device?.let(::describeDevice) ?: "No USB audio output selected",
+                usbDiscovery = note
+            )
+        }
+    }
+
+    fun recordDecodedFormat(format: Format) {
+        val channelMask = if (format.channelMask != Format.NO_VALUE) {
+            channelMaskName(format.channelMask)
+        } else {
+            "not supplied by decoder"
+        }
+        val sampleRate = format.sampleRate.takeIf { it > 0 }?.let { "$it Hz" } ?: "unknown sample rate"
+        val channels = format.channelCount.takeIf { it > 0 }?.let { "$it ch" } ?: "unknown channels"
+
+        update {
+            it.copy(
+                sourcePcmFormat = listOf(
+                    sampleRate,
+                    channels,
+                    encodingName(format.pcmEncoding),
+                    "layout: $channelMask",
+                    "encoder delay/padding: ${format.encoderDelay}/${format.encoderPadding} frames"
+                ).joinToString(" · ")
+            )
+        }
+    }
+
+    fun recordOutputSelection(
+        config: AudioOutputProvider.OutputConfig,
+        device: AudioDeviceInfo?,
+        routingStatus: String,
+        mixerStatus: String
+    ) {
+        update {
+            it.copy(
+                preferredUsbDevice = device?.let(::describeDevice)
+                    ?: "No preferred USB target for this AudioOutput",
+                configuredOutput = outputConfigDescription(config),
+                routingRequest = routingStatus,
+                mixerPreference = mixerStatus
+            )
+        }
+    }
+
+    fun recordAudioOutputCreated(output: AudioOutput) {
+        update {
+            it.copy(
+                runtimeOutput = buildString {
+                    append("AudioOutput reports ")
+                    append(output.sampleRate)
+                    append(" Hz; buffer ")
+                    append(output.bufferSizeInFrames)
+                    append(" frames; session ID ")
+                    append(output.audioSessionId)
+                    append("; offload=")
+                    append(output.isOffloadedPlayback)
+                    append("; speed=")
+                    append(output.playbackParameters.speed)
+                    append("x")
+                }
+            )
+        }
+    }
+
+    fun recordRoutingRequest(device: AudioDeviceInfo?) {
+        update {
+            it.copy(
+                routingRequest = if (device == null) {
+                    "The player cleared its preferred-device request; Android selects the route"
+                } else {
+                    "AudioOutput.setPreferredDevice() was called for ${describeDevice(device)}. This is a routing request, not active-route confirmation."
+                }
+            )
+        }
+    }
+
+    fun recordAudioOutputReleased() {
+        update {
+            it.copy(runtimeOutput = "AudioOutput released; no live output instance")
+        }
+    }
+
+    private fun describeDevice(device: AudioDeviceInfo): String =
+        "${device.productName} (id=${device.id}, ${deviceTypeName(device.type)})"
+
+    private fun outputConfigDescription(config: AudioOutputProvider.OutputConfig): String =
+        "${config.sampleRate} Hz · ${encodingName(config.encoding)} · " +
+            "${channelMaskName(config.channelMask)} · buffer=${config.bufferSize} bytes · " +
+            "offload=${config.isOffload} · tunneling=${config.isTunneling}"
+
+    private fun deviceTypeName(type: Int): String = when (type) {
+        AudioDeviceInfo.TYPE_USB_DEVICE -> "USB device"
+        AudioDeviceInfo.TYPE_USB_HEADSET -> "USB headset"
+        AudioDeviceInfo.TYPE_USB_ACCESSORY -> "USB accessory"
+        AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> "built-in speaker"
+        AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> "earpiece"
+        AudioDeviceInfo.TYPE_WIRED_HEADPHONES -> "wired headphones"
+        AudioDeviceInfo.TYPE_WIRED_HEADSET -> "wired headset"
+        AudioDeviceInfo.TYPE_BLUETOOTH_A2DP -> "Bluetooth A2DP"
+        AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> "Bluetooth SCO"
+        else -> "device type $type"
+    }
+
+    private fun encodingName(encoding: Int): String = when (encoding) {
+        AudioFormat.ENCODING_PCM_8BIT -> "PCM 8-bit"
+        AudioFormat.ENCODING_PCM_16BIT -> "PCM 16-bit"
+        AudioFormat.ENCODING_PCM_24BIT_PACKED -> "PCM 24-bit packed"
+        AudioFormat.ENCODING_PCM_32BIT -> "PCM 32-bit"
+        AudioFormat.ENCODING_PCM_FLOAT -> "PCM float 32-bit"
+        else -> "encoding=$encoding"
+    }
+
+    private fun channelMaskName(mask: Int): String = when (mask) {
+        AudioFormat.CHANNEL_OUT_MONO -> "mono"
+        AudioFormat.CHANNEL_OUT_STEREO -> "stereo"
+        AudioFormat.CHANNEL_OUT_QUAD -> "quad"
+        AudioFormat.CHANNEL_OUT_5POINT1 -> "5.1"
+        AudioFormat.CHANNEL_OUT_6POINT1 -> "6.1"
+        AudioFormat.CHANNEL_OUT_7POINT1_SURROUND -> "7.1"
+        else -> "channel mask 0x${mask.toString(16)}"
+    }
+}
+
+object AudioDiagnosticsFormatter {
+    fun format(snapshot: AudioDiagnosticsSnapshot): String = buildString {
+        val timestamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss z", Locale.US)
+            .format(Date(snapshot.capturedAtMs))
+
+        appendLine("SONIC — AUDIO DIAGNOSTIC REPORT")
+        appendLine("Captured: $timestamp")
+        appendLine("Device: ${snapshot.device}")
+        appendLine("Android: ${snapshot.androidVersion}")
+        appendLine()
+        appendLine("USB / OUTPUT DEVICE")
+        appendLine("Preferred target: ${snapshot.preferredUsbDevice}")
+        appendLine("Discovery: ${snapshot.usbDiscovery}")
+        appendLine("Routing request: ${snapshot.routingRequest}")
+        appendLine("Active routed device: ${snapshot.activeRoute}")
+        appendLine()
+        appendLine("PCM / AUDIO OUTPUT")
+        appendLine("Decoded PCM: ${snapshot.sourcePcmFormat}")
+        appendLine("Configured output: ${snapshot.configuredOutput}")
+        appendLine("Runtime output: ${snapshot.runtimeOutput}")
+        appendLine()
+        appendLine("ANDROID MIXER")
+        appendLine(snapshot.mixerPreference)
+        appendLine()
+        appendLine("PROCESSING INVENTORY")
+        appendLine(snapshot.processingInventory)
+        appendLine()
+        appendLine("BIT-PERFECT STATUS: NOT VERIFIED")
+        appendLine(
+            "A matching format or Android mixer-preference readback does not prove " +
+                "USB payload identity or unchanged samples at the DAC."
+        )
+    }
+}
