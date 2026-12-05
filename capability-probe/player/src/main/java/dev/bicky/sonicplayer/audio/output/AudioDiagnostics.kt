@@ -174,11 +174,14 @@ object AudioDiagnosticsStore {
 
     private fun describeRuntimeTrack(track: AudioTrack, fallback: String): String = runCatching {
         val effective = track.bufferSizeInFrames
-        val capacity = track.bufferCapacityInFrames
+        val capacity = if (Build.VERSION.SDK_INT >= 24) track.bufferCapacityInFrames else -1
         val threshold = if (Build.VERSION.SDK_INT >= 31) track.startThresholdInFrames else -1
-        "AudioTrack effective buffer=${effective} frames, capacity=${capacity} frames" +
+        val underruns = if (Build.VERSION.SDK_INT >= 24) track.underrunCount else -1
+        "AudioTrack effective buffer=${effective} frames" +
+            (if (capacity >= 0) ", capacity=${capacity} frames" else "") +
             (if (threshold >= 0) ", start threshold=${threshold} frames" else "") +
-            ", underruns=${track.underrunCount}, playState=${track.playState}, state=${track.state}"
+            (if (underruns >= 0) ", underruns=${underruns}" else "") +
+            ", playState=${track.playState}, state=${track.state}"
     }.getOrDefault(fallback)
 
     private fun describeActiveRoute(track: AudioTrack): String = runCatching {
