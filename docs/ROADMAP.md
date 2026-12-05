@@ -11,23 +11,32 @@ This roadmap is staged by technical risk. Later phases are not promised until ea
 - [x] Research official Android USB preferred mixer attributes and optional bit-perfect HAL support.
 - [x] Research documented unrooted native USB file-descriptor hand-off and its caveats.
 - [x] Define the Android USB capability probe scope and implementation plan.
-- [ ] Inspect target USB audio device descriptors.
-- [ ] Verify actual Samsung Audio HAL mixer capabilities on the S25 Ultra.
-- [ ] Record target device/firmware evidence.
+- [x] Verify Android framework mixer capabilities on the S25 Ultra with the connected baseline USB headphone; result: only DEFAULT profiles were returned, no BIT_PERFECT profile.
+- [x] Implement a read-only USB descriptor parser and report formatter with malformed/truncated input tests.
+- [x] Implement USB Host enumeration, per-device temporary permission request, and open/read/close descriptor access in Sonic Probe.
+- [ ] Run the new USB permission and descriptor scan on the physical S25 Ultra with the baseline headphone.
+- [ ] Repeat descriptor and framework comparison with the new DAC when available.
+- [ ] Record target device/firmware and accessory evidence after physical validation.
 
 **Exit:** target hardware identified, Android platform capabilities measured, critical unknowns explicit.
 
 ## Phase 1 — output capability proof-of-concept
 
 **Implementation design and task plan:** docs/superpowers/specs/2026-12-05-android-usb-capability-probe-design.md and docs/superpowers/plans/2026-12-05-android-usb-capability-probe.md.
-- [ ] Create a minimal Android project and build configuration.
-- [ ] Implement safe USB output enumeration and device identification.
-- [ ] Query and display supported mixer attributes from the actual S25 Ultra.
-- [ ] Request a supported format and observe acceptance, callbacks, and route state.
-- [ ] Determine whether the Audio HAL exposes `BIT_PERFECT`.
-- [ ] Run sample/transport validation; record the limits of available verification.
+- [x] Create the minimal Android project, Gradle wrapper, and CI workflow.
+- [x] Implement Android output enumeration, USB classification, and capability reporting.
+- [x] Implement API 34+ mixer-profile query and display.
+- [x] Implement explicit preferred-profile request/read-back/cleanup controls (hardware behavior still unverified).
+- [x] Implement live screen, hot-plug refresh, and manual refresh controls (device behavior untested).
+- [x] Implement Share report using Android Sharesheet.
+- [x] Determine whether the framework exposes `BIT_PERFECT` for the baseline headphone in the supplied report; none was returned.
+- [ ] Run active sample/transport validation; record the limits of available verification.
 - [ ] Only if necessary, run a separately bounded native isochronous transport experiment.
 - [ ] Record evidence and platform/native go-no-go decisions.
+- [x] Run the framework-probe build and unit tests in GitHub Actions (run #51, success; debug APK produced).
+- [x] Run parser and descriptor-report tests in GitHub Actions (runs #67 and #72, success).
+- [x] Run the USB Host integration build and unit tests in GitHub Actions (run #96, success; APK artifact produced).
+- [ ] Install the run #96 APK and exercise the USB permission prompt and descriptor read on the physical S25 Ultra.
 
 **Exit:** repeatable proof of the supported output route(s), or a documented limitation/no-go.
 
@@ -79,3 +88,5 @@ This roadmap is staged by technical risk. Later phases are not promised until ea
 - [ ] Public compatibility matrix and known limitations.
 
 **Exit:** release candidate meets documented criteria; no unsupported audio claims.
+
+**Capability probe CI evidence:** The original framework probe passed run #51; the parser/formatter checkpoints passed runs #67 and #72; the full USB Host integration, including the mutable USB permission PendingIntent tests, passed run #96 on 2026-12-05. The USB Host flow still requires a physical-device run. No active stream or bit-perfect sample verification has been performed.
