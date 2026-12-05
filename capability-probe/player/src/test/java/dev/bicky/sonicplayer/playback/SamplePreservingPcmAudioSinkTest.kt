@@ -43,6 +43,26 @@ class SamplePreservingPcmAudioSinkTest {
     }
 
     @Test
+    fun adjustsPresentationTimeAfterLargeDecoderTimestampDiscontinuity() {
+        val output = RecordingAudioOutput()
+        val sink = SamplePreservingPcmAudioSink(RecordingOutputProvider(output))
+        sink.configure(AudioSink.AudioSinkConfig.Builder(pcmFormat(0, 0)).build())
+
+        val first = stereoFrames(startFrame = 0, frameCount = 2)
+        assertTrue(sink.handleBuffer(first, FIRST_PTS_US, 1))
+
+        val secondPtsUs = FIRST_PTS_US + 500_000L
+        val second = stereoFrames(startFrame = 2, frameCount = 2)
+        assertTrue(sink.handleBuffer(second, secondPtsUs, 1))
+
+        assertEquals(
+            listOf(FIRST_PTS_US, secondPtsUs),
+            output.writeTimestamps.distinct()
+        )
+        assertArrayEquals(stereoFrameBytes(0, 4), output.bytes())
+    }
+
+    @Test
     fun rejectsMultichannelPcmWhenSourceChannelOrderIsUnknown() {
         val output = RecordingAudioOutput()
         val sink = SamplePreservingPcmAudioSink(RecordingOutputProvider(output))
