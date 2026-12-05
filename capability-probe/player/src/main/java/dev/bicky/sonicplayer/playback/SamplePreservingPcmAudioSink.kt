@@ -438,11 +438,10 @@ class SamplePreservingPcmAudioSink(
     override fun setPreferredDevice(audioDeviceInfo: AudioDeviceInfo?) {
         if (preferredDevice?.id == audioDeviceInfo?.id) return
         preferredDevice = audioDeviceInfo
-        // The preferred device is part of the provider's mixer-profile request.
-        // Rebuild the output instead of merely rerouting the existing AudioTrack,
-        // otherwise a newly attached DAC could inherit the previous device's
-        // mixer-preference lease.
-        reconfigureOutputAndFlush()
+        // Preserve queued PCM and the trimmer's held tail during live routing
+        // changes. A new device's mixer preference is not claimed until a
+        // freshly created AudioOutput has requested it.
+        audioOutput?.setPreferredDevice(audioDeviceInfo)
     }
 
     override fun setVirtualDeviceId(virtualDeviceId: Int) {
