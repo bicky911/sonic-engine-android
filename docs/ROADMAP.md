@@ -1,6 +1,6 @@
 # Delivery Roadmap
 
-This roadmap is staged by technical risk. Later phases are not promised until earlier acceptance gates pass.
+The project is being developed for a broad Android audience. Basic local playback must not depend on a particular Samsung phone or USB DAC. Advanced output paths are separate, evidence-gated capabilities.
 
 ## Phase 0 — product definition and research
 - [x] Establish independent product intent and repository rules.
@@ -8,85 +8,77 @@ This roadmap is staged by technical risk. Later phases are not promised until ea
 - [x] Draft modular audio architecture.
 - [x] Define USB feasibility and verification plan.
 - [x] Research public Android USB Host API transfer limits.
-- [x] Research official Android USB preferred mixer attributes and optional bit-perfect HAL support.
-- [x] Research documented unrooted native USB file-descriptor hand-off and its caveats.
-- [x] Define the Android USB capability probe scope and implementation plan.
-- [x] Verify Android framework mixer capabilities on the S25 Ultra with the connected baseline USB headphone; result: only DEFAULT profiles were returned, no BIT_PERFECT profile.
-- [x] Implement a read-only USB descriptor parser and report formatter with malformed/truncated input tests.
-- [x] Implement USB Host enumeration, per-device temporary permission request, and open/read/close descriptor access in Sonic Probe.
-- [ ] Run the new USB permission and descriptor scan on the physical S25 Ultra with the baseline headphone.
-- [ ] Repeat descriptor and framework comparison with the new DAC when available.
-- [ ] Record target device/firmware and accessory evidence after physical validation.
-
-**Exit:** target hardware identified, Android platform capabilities measured, critical unknowns explicit.
+- [x] Research Android preferred mixer attributes and optional bit-perfect HAL support.
+- [x] Research documented unrooted native USB file-descriptor hand-off and caveats.
+- [x] Define the Android USB capability probe and implementation plan.
+- [x] Measure framework mixer capabilities on the S25 Ultra with the baseline USB headphone; only DEFAULT profiles were returned.
+- [x] Implement read-only USB descriptor parsing and report formatting.
+- [x] Implement USB Host enumeration, explicit permission request, and read-only descriptor access in Sonic Probe.
+- [ ] Run USB permission and descriptor scan on the physical S25 Ultra.
+- [ ] Repeat descriptor and framework comparison with additional DACs and Android devices.
 
 ## Phase 1 — output capability proof-of-concept
-
-**Implementation design and task plan:** docs/superpowers/specs/2026-12-05-android-usb-capability-probe-design.md and docs/superpowers/plans/2026-12-05-android-usb-capability-probe.md.
-- [x] Create the minimal Android project, Gradle wrapper, and CI workflow.
-- [x] Implement Android output enumeration, USB classification, and capability reporting.
-- [x] Implement API 34+ mixer-profile query and display.
-- [x] Implement explicit preferred-profile request/read-back/cleanup controls (hardware behavior still unverified).
-- [x] Implement live screen, hot-plug refresh, and manual refresh controls (device behavior untested).
-- [x] Implement Share report using Android Sharesheet.
-- [x] Determine whether the framework exposes `BIT_PERFECT` for the baseline headphone in the supplied report; none was returned.
-- [ ] Run active sample/transport validation; record the limits of available verification.
-- [ ] Only if necessary, run a separately bounded native isochronous transport experiment.
-- [ ] Record evidence and platform/native go-no-go decisions.
-- [x] Run the framework-probe build and unit tests in GitHub Actions (run #51, success; debug APK produced).
-- [x] Run parser and descriptor-report tests in GitHub Actions (runs #67 and #72, success).
-- [x] Run the USB Host integration build and unit tests in GitHub Actions (run #96, success; APK artifact produced).
-- [ ] Install the run #96 APK and exercise the USB permission prompt and descriptor read on the physical S25 Ultra.
-
-**Exit:** repeatable proof of the supported output route(s), or a documented limitation/no-go.
+- [x] Build the diagnostic Android app and CI workflow.
+- [x] Enumerate Android output devices and report USB/audio capabilities.
+- [x] Query API 34+ mixer profiles and test request/read-back/cleanup.
+- [x] Implement USB descriptor parser, formatter, and malformed-input tests.
+- [x] Verify unit tests and debug APK assembly in GitHub Actions run #96.
+- [ ] Test the USB permission and descriptor flow physically.
+- [ ] Run active sample/transport validation; document what can and cannot be verified.
+- [ ] Run a bounded native isochronous transport experiment if justified.
+- [ ] Record platform/native go-no-go decisions.
 
 ## Phase 2 — core local playback
-- [ ] Android playback service and MediaSession.
-- [ ] Storage access and local source resolver.
-- [ ] Metadata and artwork extraction.
-- [ ] Decoder integration after license review.
-- [ ] Queue, seek, repeat, shuffle, playlists, and resume.
-- [ ] Android audio compatibility backend.
-- [ ] Automated unit and integration tests.
+- [x] Add a standalone user-facing Android player application module.
+- [x] Add local multi-file selection through Android's Storage Access Framework.
+- [x] Persist user-granted URI access and local library selections.
+- [x] Add a Media3 ExoPlayer playback service and MediaSession.
+- [x] Add first-pass play/pause, previous/next, seek, and selected-library queue controls.
+- [x] Add the initial Compose library and Now Playing interface.
+- [ ] Build both Android modules and run unit tests in CI.
+- [ ] Verify playback, notification controls, focus changes, and background lifecycle on physical devices.
+- [ ] Add automatic media indexing and an actual folder browser.
+- [ ] Add metadata/tag and artwork extraction.
+- [ ] Add queue editing, playlists, repeat/shuffle, resume, and gapless playback.
+- [ ] Test the initial player across multiple Android versions and OEMs.
 
-**Exit:** reliable local playback using an explicitly identified backend.
+**Exit:** reliable local playback and system controls on a documented device matrix.
 
-## Phase 3 — signal-path correctness and DSP
-- [ ] Explicit output planner and capability model.
-- [ ] Accurate source/decoder/DSP/output diagnostics.
-- [ ] DSP graph and bypass verification.
-- [ ] EQ, ReplayGain, balance, crossfeed, headroom, and resampling.
-- [ ] Bit-perfect eligibility state machine and independent verification evidence.
+## Phase 3 — output planning and signal-path correctness
+- [ ] Add an explicit output capability and output-planning model.
+- [ ] Report source format, decoder output, processing, backend, and negotiated output separately.
+- [ ] Identify Android route changes and decoder/format limitations.
+- [ ] Add an optional custom USB backend interface without coupling it to UI state.
+- [ ] Establish a native isochronous-transfer feasibility result across more than one device.
+- [ ] Only expose direct USB when transport behavior and recovery are verified.
+- [ ] Add bit-perfect eligibility state and independent verification strategy.
 
-**Exit:** UI never overstates fidelity; DSP and conversion states are testable.
+**Exit:** the app describes the actual route and never overstates fidelity.
 
-## Phase 4 — full product UX
-- [ ] Original visual identity and design system.
-- [ ] Library, folders, albums, artists, genres, playlists, and search.
-- [ ] Now Playing, queue, volume/audio controls, and settings.
-- [ ] Responsive layouts, accessibility, and themes.
-- [ ] Usability testing on S25 Ultra.
+## Phase 4 — complete player UX
+- [x] Establish the first original dark Compose interface.
+- [ ] Design and validate a coherent design system and final consumer identity.
+- [ ] Add library navigation for tracks, albums, artists, genres, folders, and playlists.
+- [ ] Add richer Now Playing, queue editing, search, sorting, and settings.
+- [ ] Add artwork, metadata editing policy, and accessibility polish.
+- [ ] Add responsive tablet/foldable layouts and localization.
+- [ ] Conduct usability tests with non-technical users.
 
-**Exit:** coherent player workflow backed by real engine state.
-
-## Phase 5 — advanced formats and integrations
-- [ ] CUE and gapless edge cases.
-- [ ] Additional codecs/formats after license and test review.
-- [ ] DSD path feasibility and implementation if supported.
-- [ ] Network file sources and UPnP/DLNA.
-- [ ] Widgets and Android Auto.
-- [ ] Optional services only with provider authorization.
-
-**Exit:** each feature has a compatibility matrix, test evidence, and legal review.
+## Phase 5 — audio controls and advanced formats
+- [ ] Add DSP graph and verified bypass behavior.
+- [ ] Add EQ, ReplayGain, balance, crossfeed, headroom, and configurable resampling.
+- [ ] Recalculate bit-perfect eligibility when any processing control changes.
+- [ ] Evaluate CUE, DSD/DoP, and additional formats individually.
+- [ ] Review decoder licenses and native dependencies.
+- [ ] Add network/UPnP features only after security, privacy, and interoperability reviews.
 
 ## Phase 6 — release hardening
-- [ ] Performance, battery, thermal, and long-session tests.
-- [ ] Parser/decoder malformed-file testing.
-- [ ] Accessibility and localization review.
-- [ ] Privacy and security review.
-- [ ] Release signing and reproducible build documentation.
-- [ ] Public compatibility matrix and known limitations.
+- [ ] Run performance, memory, battery, thermal, and long-session tests.
+- [ ] Test corrupt, truncated, and unusual media files.
+- [ ] Complete accessibility, localization, privacy, and security reviews.
+- [ ] Publish a compatibility matrix and known limitations.
+- [ ] Set up reproducible release builds and signing outside the public repository.
 
-**Exit:** release candidate meets documented criteria; no unsupported audio claims.
+**USB probe evidence:** GitHub Actions run #96 passed its unit tests and debug APK assembly on 2026-12-05. The physical USB Host permission/descriptor flow, sustained playback, and bit-perfect sample verification remain untested.
 
-**Capability probe CI evidence:** The original framework probe passed run #51; the parser/formatter checkpoints passed runs #67 and #72; the full USB Host integration, including the mutable USB permission PendingIntent tests, passed run #96 on 2026-12-05. The USB Host flow still requires a physical-device run. No active stream or bit-perfect sample verification has been performed.
+**Player foundation status:** the player module has been added on `feat/player-foundation`. Its first clean CI build is the immediate verification gate; no physical playback result is claimed.
