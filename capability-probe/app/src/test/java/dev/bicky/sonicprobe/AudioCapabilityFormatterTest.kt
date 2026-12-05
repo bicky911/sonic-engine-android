@@ -119,6 +119,35 @@ class AudioCapabilityFormatterTest {
     }
 
     @Test
+    fun combinedReportCanAppendUSBDescriptorInspection() {
+        val base = sampleSnapshot()
+        val inspection = UsbDeviceInspectionReport(
+            identity = UsbDeviceIdentityReport(
+                vendorId = 0x1234,
+                productId = 0x5678,
+                manufacturerName = "Example",
+                productName = "DAC",
+                deviceClass = 0,
+                deviceSubclass = 0,
+                deviceProtocol = 0
+            ),
+            descriptors = UsbDescriptorParseResult(
+                descriptorByteCount = 18,
+                status = "OK",
+                device = null,
+                configurations = emptyList(),
+                interfaces = emptyList(),
+                unknownDescriptorTypes = emptyList()
+            )
+        )
+
+        val report = formatCapabilityReport(base, usbInspection = inspection)
+
+        assertTrue(report.contains("USB DESCRIPTOR INSPECTION"))
+        assertTrue(report.contains("VID:PID 1234:5678"))
+    }
+
+    @Test
     fun reportNeverClaimsAnActiveOrVerifiedStream() {
         val report = formatCapabilityReport(sampleSnapshot())
 
