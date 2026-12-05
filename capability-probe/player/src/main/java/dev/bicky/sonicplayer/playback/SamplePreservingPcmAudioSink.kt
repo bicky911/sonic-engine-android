@@ -380,6 +380,9 @@ class SamplePreservingPcmAudioSink(
                     timestampDiscontinuityFormat = configuration.format
                     audioSinkListener?.onPositionDiscontinuity()
                     if (!finishTimestampDiscontinuity()) return false
+                    // finishTimestampDiscontinuity resets stream timing. Initialize
+                    // the new segment from this buffer's PTS before queueing it.
+                    prepareStreamTiming(configuration.format, presentationTimeUs)
                 }
             }
 
