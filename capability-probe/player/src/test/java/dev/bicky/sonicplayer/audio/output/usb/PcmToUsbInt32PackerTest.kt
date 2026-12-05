@@ -73,7 +73,7 @@ class PcmToUsbInt32PackerTest {
         val lsb = pcm(
             bytes = byteArrayOf(
                 0x56, 0x34, 0x12, 0x00, // 0x00123456, valid bits in low 24
-                0x00, 0x00, 0x80.toByte(), 0x00 // +8388608? corrected below
+                0x00, 0x00, 0x80.toByte(), 0x00 // -8388608 in the low 24 bits
             ),
             validBits = 24,
             containerBits = 32,
@@ -88,7 +88,7 @@ class PcmToUsbInt32PackerTest {
         lsbOut.flip()
 
         assertEquals(listOf(0x12345600, Int.MIN_VALUE), readInt32(msbOut))
-        assertEquals(listOf(0x12345600, Int.MIN_VALUE), readInt32(lsbOut).map { it shl 0 })
+        assertEquals(listOf(0x12345600, Int.MIN_VALUE), readInt32(lsbOut))
     }
 
     @Test
