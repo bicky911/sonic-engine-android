@@ -159,7 +159,7 @@ class AudioFidelityAssessorTest {
     }
 
     @Test
-    fun androidHalReportDoesNotImplyUsbOrDacVerification() {
+    fun androidMixerReportAllowsFurtherVerificationButDoesNotImplyUsbOrDacProof() {
         val evidence = FidelityVerificationEvidence(
             stage = FidelityVerificationStage.ANDROID_BIT_PERFECT_MIXER_REPORTED,
             method = FidelityVerificationMethod.ANDROID_PREFERRED_MIXER_REPORT,
@@ -191,6 +191,23 @@ class AudioFidelityAssessorTest {
         assertFalse(
             assessment.verifiedStages.contains(FidelityVerificationStage.DAC_SIDE_DIGITAL_VERIFIED)
         )
+        assertEquals(
+            BitPerfectEligibility.ELIGIBLE_FOR_END_TO_END_VERIFICATION,
+            assessment.bitPerfectEligibility
+        )
+    }
+
+    @Test
+    fun androidBitPerfectSupportWithoutAnActiveSessionReportIsNotEligible() {
+        val assessment = AudioFidelityAssessor.assess(
+            AudioSignalPathSnapshot(
+                decodedPcmFormat = format,
+                outputPlan = plan(OutputSamplePathGuarantee.ANDROID_BIT_PERFECT_MIXER_SUPPORTED),
+                processing = completeAudit(),
+                processingInventory = ProcessingInventoryStatus.COMPLETE
+            )
+        )
+
         assertEquals(BitPerfectEligibility.UNKNOWN, assessment.bitPerfectEligibility)
     }
 
