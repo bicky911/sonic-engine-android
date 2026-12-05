@@ -5,10 +5,12 @@ on:
     branches:
       - feat/android-usb-capability-probe
       - feat/player-foundation
+      - feat/output-core-contract
   pull_request:
     branches:
       - main
       - feat/android-usb-capability-probe
+      - feat/player-foundation
   workflow_dispatch:
 
 concurrency:
@@ -27,7 +29,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v6
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "17"
