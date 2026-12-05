@@ -63,6 +63,29 @@ class SamplePreservingPcmAudioSinkTest {
     }
 
     @Test
+    fun drainsOldTrimmerTailBeforeStartingNewTimestampSegment() {
+        val output = RecordingAudioOutput()
+        val sink = SamplePreservingPcmAudioSink(RecordingOutputProvider(output))
+        sink.configure(AudioSink.AudioSinkConfig.Builder(pcmFormat(0, 1)).build())
+
+        val first = stereoFrames(startFrame = 0, frameCount = 3)
+        assertTrue(sink.handleBuffer(first, FIRST_PTS_US, 1))
+
+        val secondPtsUs = FIRST_PTS_US + 500_000L
+        val second = stereoFrames(startFrame = 3, frameCount = 3)
+        assertTrue(sink.handleBuffer(second, secondPtsUs, 1))
+
+        drainToEnd(sink)
+
+        assertArrayEquals(stereoFrameBytes(0, 5), output.bytes())
+        assertEquals(
+            listOf(FIRST_PTS_US, FIRST_PTS_US + 2_000L, secondPtsUs),
+            output.writeTimestamps.distinct()
+        )
+        assertEquals(secondPtsUs + 2_000L, sink.getCurrentPositionUs(true))
+    }
+
+    @Test
     fun rejectsMultichannelPcmWhenSourceChannelOrderIsUnknown() {
         val output = RecordingAudioOutput()
         val sink = SamplePreservingPcmAudioSink(RecordingOutputProvider(output))
