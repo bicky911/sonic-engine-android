@@ -31,7 +31,7 @@ data class AudioDiagnosticsSnapshot(
     val runtimeOutput: String = "No AudioOutput has been created yet",
     val routingRequest: String = "No routing request observed yet",
     val activeRoute: String =
-        "UNKNOWN — Media3 AudioOutput does not expose the AudioTrack routed-device value",
+        "Waiting for AudioTrack to enter PLAYSTATE_PLAYING so Android can report its active route",
     val mixerPreference: String = "Not evaluated",
     val supportedMixerProfiles: String = "Not evaluated",
     val appSoftwareVolume: Float = 0.08f,
