@@ -7,6 +7,7 @@ import dev.bicky.sonicplayer.audio.pcm.PcmFormat
 import dev.bicky.sonicplayer.audio.pcm.PcmInterleaving
 import dev.bicky.sonicplayer.audio.pcm.PcmSampleAlignment
 import dev.bicky.sonicplayer.audio.pcm.PcmSampleEncoding
+import java.nio.ByteOrder
 
 /**
  * Small, testable projection of the fields Android exposes for a mixer format.
@@ -27,7 +28,7 @@ object AndroidPcmFormatMapper {
                 sampleRateHz = format.sampleRate,
                 encoding = format.encoding,
                 channelMask = format.channelMask,
-                littleEndian = true
+                littleEndian = ByteOrder.nativeOrder() == ByteOrder.LITTLE_ENDIAN
             )
         )
 
