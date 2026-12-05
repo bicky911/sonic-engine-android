@@ -170,7 +170,7 @@ class AndroidPreferredMixerMedia3OutputProvider(
             routingStatus = "AudioTrack preferred USB route was requested; active route is queried from the live AudioTrack while it is playing.",
             mixerStatus = mixerStatus
         )
-        AudioDiagnosticsStore.recordAudioOutputCreated(this)
+        AudioDiagnosticsStore.recordAudioOutputCreated(it)
     }
 
     private fun withPreferredUsbDevice(config: FormatConfig): FormatConfig {
