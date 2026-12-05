@@ -18,6 +18,7 @@ enum class SampleProcessingOperation {
     DYNAMIC_RANGE_COMPRESSION,
     LIMITER,
     CROSSFADE,
+    MEDIA3_STARTUP_VOLUME_RAMP,
     OTHER
 }
 
