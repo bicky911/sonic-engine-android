@@ -77,6 +77,20 @@ class SamplePreservingPcmAudioSinkTest {
     }
 
     @Test
+    fun formatSupportRejectsProviderOutputWithDifferentChannelMask() {
+        val output = RecordingAudioOutput()
+        val sink = SamplePreservingPcmAudioSink(RecordingOutputProvider(output))
+        val monoFormat = Format.Builder()
+            .setSampleMimeType(MimeTypes.AUDIO_RAW)
+            .setSampleRate(SAMPLE_RATE)
+            .setChannelCount(1)
+            .setPcmEncoding(C.ENCODING_PCM_16BIT)
+            .build()
+
+        assertEquals(AudioSink.SINK_FORMAT_UNSUPPORTED, sink.getFormatSupport(monoFormat))
+    }
+
+    @Test
     fun rejectsEncoderDelayMetadataThatWouldExceedSafeTrimMemoryLimit() {
         val output = RecordingAudioOutput()
         val sink = SamplePreservingPcmAudioSink(RecordingOutputProvider(output))
