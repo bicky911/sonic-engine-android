@@ -83,6 +83,8 @@ fun SonicPlayerTheme(content: @Composable () -> Unit) {
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
+private const val MAX_TEST_VOLUME = 0.5f
+
 @Composable
 fun SonicHomeScreen(
     tracks: List<LocalAudioTrack>,
@@ -107,6 +109,9 @@ fun SonicHomeScreen(
     var isSeeking by remember(controller) { mutableStateOf(false) }
     var seekPosition by remember(controller) { mutableFloatStateOf(0f) }
     var playbackError by remember(controller) { mutableStateOf<String?>(null) }
+    var volume by remember(controller) {
+        mutableFloatStateOf(controller?.volume ?: 0.08f)
+    }
     var diagnostics by remember { mutableStateOf(AudioDiagnosticsStore.snapshot) }
 
     LaunchedEffect(Unit) {
@@ -121,6 +126,8 @@ fun SonicHomeScreen(
         currentMediaId = controller?.currentMediaItem?.mediaId
         isPlaying = controller?.isPlaying == true
         durationMs = controller?.duration?.takeIf { it > 0L } ?: 0L
+        volume = controller?.volume ?: volume
+        AudioDiagnosticsStore.recordPlayerVolume(volume)
         if (!isSeeking) {
             positionMs = controller?.currentPosition?.coerceAtLeast(0L) ?: 0L
         }
@@ -607,6 +614,43 @@ private fun NowPlayingBar(
                 Spacer(Modifier.weight(1f))
                 Text(PlaybackTextFormatter.formatTime(durationMs), color = MutedText, fontSize = 10.sp)
             }
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "APP VOLUME",
+                    color = MutedText,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.width(78.dp)
+                )
+                Slider(
+                    value = volume.coerceIn(0f, MAX_TEST_VOLUME),
+                    onValueChange = { next ->
+                        val limited = next.coerceIn(0f, MAX_TEST_VOLUME)
+                        volume = limited
+                        controller?.volume = limited
+                        AudioDiagnosticsStore.recordPlayerVolume(limited)
+                    },
+                    valueRange = 0f..MAX_TEST_VOLUME,
+                    enabled = enabled,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    "${(volume * 100f).toInt()}%",
+                    color = MainText,
+                    fontSize = 11.sp,
+                    modifier = Modifier.width(38.dp),
+                    textAlign = TextAlign.End
+                )
+            }
+            Text(
+                "Temporary test-build limit: 50% app gain. Start low.",
+                color = MutedText,
+                fontSize = 10.sp
+            )
         }
     }
 }
