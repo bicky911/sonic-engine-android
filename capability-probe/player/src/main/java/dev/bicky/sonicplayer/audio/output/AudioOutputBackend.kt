@@ -6,6 +6,18 @@ import dev.bicky.sonicplayer.audio.pcm.PcmFormat
 enum class OutputBackendType { ANDROID_SHARED, ANDROID_PREFERRED_MIXER, NATIVE_USB, OTHER }
 enum class OutputBackendAvailability { AVAILABLE, PERMISSION_REQUIRED, DISCONNECTED, UNSUPPORTED, ERROR }
 enum class OutputClockingMode { NOT_APPLICABLE, UNKNOWN, SYNCHRONOUS, ADAPTIVE, ASYNCHRONOUS }
+
+/**
+ * Describes what the backend contract establishes about PCM payload handling.
+ * A direct backend is not assumed to preserve samples merely because it uses USB.
+ */
+enum class OutputSamplePathGuarantee {
+    UNKNOWN,
+    PLATFORM_MANAGED,
+    DIRECT_EXCLUSIVE_UNVERIFIED,
+    DIRECT_PCM_PAYLOAD_PRESERVING
+}
+
 enum class CapabilityEvidenceSource {
     ANDROID_API, USB_DESCRIPTOR, CLASS_CONTROL_TRANSFER, RUNTIME_STREAM, PHYSICAL_TEST
 }
@@ -42,7 +54,8 @@ data class OutputBackendCapabilities(
     val supportedProfiles: List<SupportedPcmProfile> = emptyList(),
     val evidence: List<CapabilityEvidence> = emptyList(),
     val routeId: String? = null,
-    val unavailableReason: String? = null
+    val unavailableReason: String? = null,
+    val samplePathGuarantee: OutputSamplePathGuarantee = OutputSamplePathGuarantee.UNKNOWN
 ) {
     init {
         require(backendId.isNotBlank()) { "Backend ID must not be blank." }
