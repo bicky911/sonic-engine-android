@@ -16,7 +16,7 @@ Deliver basic local music playback for Android users before requiring any partic
 ## Initial implementation
 
 - **Minimum Android API:** 26 (Android 8.0).
-- **Compile SDK:** 37; **target SDK:** 36 for this development checkpoint.
+- **Compile SDK:** 36; **target SDK:** 36 for this development checkpoint.
 - **UI:** Jetpack Compose with the stable 2026.11.01 Compose BOM.
 - **Playback:** AndroidX Media3 1.11.1, ExoPlayer and MediaSession.
 - **FLAC:** Media3 FLAC decoder extension 1.11.1 is included and preferred when available.
