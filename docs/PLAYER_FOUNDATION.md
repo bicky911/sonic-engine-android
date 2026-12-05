@@ -19,7 +19,7 @@ Deliver basic local music playback for Android users before requiring any partic
 - **Compile SDK:** 36; **target SDK:** 36 for this development checkpoint.
 - **UI:** Jetpack Compose with the stable 2026.11.01 Compose BOM.
 - **Playback:** AndroidX Media3 1.11.1, ExoPlayer and MediaSession.
-- **FLAC:** Media3 FLAC decoder extension 1.11.1 is included and preferred when available.
+- **Decoder coverage:** Media3 uses Android's available platform decoders in this build. No separate software FLAC decoder is bundled; FLAC support therefore depends on the device's decoder capabilities, which must be tested.
 - **File access:** Android Storage Access Framework via multi-document picker. The app requests access only to files selected by the user.
 - **Privacy:** no Internet permission, telemetry, cloud service, or account requirement.
 
