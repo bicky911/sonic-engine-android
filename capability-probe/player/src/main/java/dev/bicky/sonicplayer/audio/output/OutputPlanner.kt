@@ -98,7 +98,7 @@ object OutputPlanner {
                 negotiatedFormat = profile.format,
                 clockingMode = profile.clockingMode,
                 evidence = backend.evidence + profile.evidence,
-                samplePathGuarantee = backend.samplePathGuarantee
+                samplePathGuarantee = profile.samplePathGuarantee
             )
         )
     }
