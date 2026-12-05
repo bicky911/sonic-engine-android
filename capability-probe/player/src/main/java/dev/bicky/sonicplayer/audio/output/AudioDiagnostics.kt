@@ -37,11 +37,11 @@ object AudioDiagnosticsStore {
     @Volatile
     private var current = AudioDiagnosticsSnapshot(
         capturedAtMs = System.currentTimeMillis(),
-        device = listOf(Build.MANUFACTURER, Build.MODEL)
-            .filter { it.isNotBlank() }
-            .joinToString(" ")
-            .ifBlank { "Unknown Android device" },
-        androidVersion = "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})"
+        device = listOfNotNull(
+            Build.MANUFACTURER?.takeIf { it.isNotBlank() },
+            Build.MODEL?.takeIf { it.isNotBlank() }
+        ).joinToString(" ").ifBlank { "Unknown Android device" },
+        androidVersion = "${Build.VERSION.RELEASE ?: "unknown"} (API ${Build.VERSION.SDK_INT})"
     )
 
     val snapshot: AudioDiagnosticsSnapshot
