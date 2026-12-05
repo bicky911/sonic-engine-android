@@ -1,134 +1,154 @@
 # Product Requirements
 
-**Status:** Working product baseline; implementation and compatibility validation are ongoing.
+**Status:** Hardware-independent product baseline; implementation and cross-device validation are ongoing.
 
 ## 1. Product definition
 
-Create an original, local-first Android music player whose functional ambition and playback workflows are benchmarked against UAPP. Basic playback must work without a custom DAC, paid service, cloud account, or network connection. Advanced output paths must be optional and evidence-gated.
+Build an original, local-first Android music player for a broad range of Android phones, tablets and USB audio devices. UAPP is a functional benchmark only; implementation, visual identity and assets remain independent.
 
-The final consumer name and visual identity can evolve independently of the technical repository name.
+The objective is to preserve source audio samples whenever the device, OS, decoder and selected output backend permit it. Sonic must expose the best validated output path available without falsely promising every phone/DAC combination supports bit-perfect playback.
 
-## 2. Target and constraints
+Basic local playback must work without a custom DAC, paid service, account, API key, cloud connection or network access.
 
-- Initial Android compatibility target: Android 8.0 (API 26) and newer, subject to a published tested-device matrix.
-- Primary platform: Android phones and tablets across OEMs; the Samsung Galaxy S25 Ultra is an early reference device, not the exclusive target.
-- Output categories: built-in speakers, wired audio, Bluetooth, and Android-recognized USB audio through the active Android route; direct USB will be an optional advanced backend only after validation.
-- Initial native ABI, if native transport becomes necessary: arm64-v8a. Add other ABIs only after build and device validation.
-- Local playback must work offline without account/API credentials.
-- Development host: Windows 11, Intel Core i5-10500, 16 GB RAM, no discrete GPU.
-- Avoid paid runtime services and required subscriptions for core functionality.
-- Third-party services, codecs, DSP engines, and commercial formats require license/API feasibility review.
+## 2. Hardware independence and support policy
 
-## 3. Core user outcomes
+- The S25 Ultra and supplied UAC1 DAC are reference fixtures, not the product's hardware specification.
+- Never hard-code VID/PID, interface number, alternate setting, endpoint address, sample-rate ceiling, packet interval or channel count as a product-wide assumption.
+- Discover capabilities from Android APIs, raw descriptors, class-specific control requests and measured backend behavior. Record the evidence source.
+- Compatibility is feature-specific: a phone may support basic playback and Android-managed USB but not direct USB or HAL-reported bit-perfect mode.
+- Maintain a matrix by Android version/OEM, backend, DAC identity/class revision, formats, clocking, controls, sustained playback and recovery result.
+- A new UAC revision is an architecture/parser extension point, not a promise of immediate support.
 
-1. Import and play local music from internal storage, external storage, and user-selected document providers.
-2. Browse and manage a personal music library without uploading files or metadata.
-3. Understand how a track is decoded and delivered to the selected output.
-4. Use Android-managed audio output across device speakers, wired headsets, Bluetooth, and recognized USB audio devices.
-5. Use direct USB audio where OS, device, and transport genuinely support it.
-6. Preserve original digital samples when a verified bit-perfect mode is available and all processing is bypassed.
-7. Understand when DSP, conversion, resampling, or Android's shared audio path changes the signal.
-8. Control playback with screen off and through system media controls.
-9. Configure sound processing without misrepresenting the signal path.
+## 3. Target and constraints
 
-## 4. Functional scope
+- **Basic playback minimum:** Android 8.0 (API 26), subject to a tested-device matrix.
+- **Preferred mixer attributes:** API 34+ where the OEM Audio HAL exposes profiles. BIT_PERFECT is optional and queried at runtime.
+- **Native direct USB:** optional and limited to tested Android OEM/build + USB host + DAC combinations. API 26 does not imply native USB compatibility.
+- **Primary platform:** Android phones/tablets across manufacturers; tablet and foldable layouts are included in UX planning.
+- **Output categories:** built-in speakers, wired routes, Bluetooth, Android-recognized USB and conditional native USB.
+- Introduce NDK/C++ only for demonstrated transport/processing needs; validate each ABI through CI and physical devices.
+- Core local playback remains offline, without accounts/API credentials.
+- Avoid paid runtime services and required subscriptions for core playback.
+- Review licenses, maintenance, vulnerabilities and distribution obligations for all decoders, DSP and native dependencies.
+
+## 4. Core user outcomes
+
+1. Import and play local music from internal storage, removable storage and selected document providers.
+2. Browse/manage a library without uploading files or metadata.
+3. Understand source, decoder, processing, backend and negotiated output.
+4. Play through common Android routes when advanced USB support is unavailable.
+5. Select advanced USB only when the device/backend combination is discovered and validated.
+6. Preserve decoded source PCM samples whenever the complete selected path permits it.
+7. Understand when DSP, software volume, conversion, resampling or shared Android mixing changes samples.
+8. Control playback with screen off and system media controls.
+9. Use advanced controls without hiding whether they alter the sample stream.
+
+## 5. Functional scope
 
 ### P0 — universal local playback foundation
-
 - Android app shell and background playback service.
-- Storage Access Framework file and folder access with persisted user-granted permissions.
+- Storage Access Framework access with persisted user-granted permissions.
 - Local library model and playback queue.
-- MediaSession, audio focus, notification controls, foreground playback, disconnect recovery.
-- Android audio compatibility backend.
+- MediaSession, audio focus, notifications, foreground playback and lifecycle recovery.
+- Android-managed output backend.
 - Baseline decoder support and explicit unsupported-format errors.
-- USB device discovery and descriptor inspection through the separate Sonic Probe diagnostic.
+- Source, decoder, processing and output state models.
+- USB discovery and descriptor inspection through Sonic Probe.
 - Capability model based on observed descriptors and verified behavior.
 
 ### P1 — complete local music player
-
-- Library: tracks, albums, artists, album artists, genres, composers, playlists, favourites, recently played.
-- Folder browser with persisted user-granted access and optional MediaStore indexing.
-- Metadata, artwork, search, sorting, duplicate handling, and rescan.
-- Queue management, editable playlists, CUE handling, gapless playback, repeat, shuffle, and resume.
-- Supported lossless and lossy formats based on legally distributable decoder libraries.
-- Separate source, decoder, processing, and output format reporting.
+- Tracks, albums, artists, album artists, genres, composers, playlists, favourites and recently played.
+- Folder browser and optional MediaStore indexing.
+- Metadata, artwork, search, sorting, duplicate handling and rescan.
+- Queue editing, playlists, repeat, shuffle, resume, CUE handling and gapless playback.
+- Lossless/lossy coverage from maintained, legally distributable decoders.
 - Sleep timer and available lyrics.
+- Tablet/foldable layouts and accessibility support.
 
-### P2 — output transparency and USB audio
+### P2 — output transparency and capability negotiation
+- Output-backend contract and planner independent of UI/decoder.
+- Capability provenance: Android API, USB descriptor, control-transfer response, runtime observation or physical test.
+- Source/decoder/processing/negotiated-output reporting.
+- API 34+ mixer attribute query/request/read-back/cleanup where available.
+- Route changes and backend failures reported accurately.
+- No silent backend fallback that retains bit-perfect state.
 
-- Output planner separating Android framework output from any native direct USB route.
-- Exact output rate/encoding/channel reporting only when observed from supported APIs.
-- Direct USB transport proof-of-concept and explicit device/Android support matrix.
-- Clock, format, endpoint and transfer handling where the UAC device exposes sufficient descriptors.
-- No exclusive interface takeover until system-audio coexistence and recovery are verified.
+### P3 — bit-perfect eligibility and evidence
+- Preserve integer PCM sample values where decoder/backend permit.
+- Explicit bypass for EQ, ReplayGain, balance, crossfeed, resampling and software volume.
+- Recalculate eligibility on every format, volume, DSP or route change.
+- Distinguish format matching, HAL-reported behavior, transport verification and DAC-side digital verification.
+- Build PCM vectors, known-pattern tests, reference decoder comparisons and USB transport instrumentation.
+- No bit-perfect label based solely on file type, displayed rate/bit depth, successful playback or subjective listening.
 
-### P3 — audio controls and processing
+### P4 — modular USB audio support
+- Versioned UAC parser/protocol layer separate from USB transfer engine.
+- UAC1 native proof-of-concept against supplied reference device; no vendor assumptions in product code.
+- UAC2 clock-domain/source/selector and feedback handling after fixture-driven implementation.
+- UAC3/UAC4 support only after specification/errata and real device topologies are reviewed.
+- Synchronous, adaptive and asynchronous clocking; explicit/implicit feedback and differing intervals are separate validated modes.
+- Device controls, hardware volume/mute, safe restoration, hot-unplug, interface hand-back and system-audio coexistence.
+- Direct USB remains optional; Android-managed output remains available.
 
-- 10-band and 31-band graphic EQ, subject to validation.
-- Parametric EQ.
-- Balance, preamp/headroom, crossfeed, ReplayGain, and configurable sample-rate conversion.
-- Optional convolution or headphone correction using appropriately licensed or user-provided profiles.
-- Hardware/software volume where supported.
+### P5 — audio processing and advanced formats
+- Graphic/parametric EQ, balance, preamp/headroom, crossfeed, ReplayGain and configurable sample-rate conversion.
+- Optional convolution/headphone correction using licensed or user-provided profiles.
 - Explicit DSP bypass and signal-path state.
-- Recalculate bit-perfect eligibility whenever processing or volume changes.
+- Native DSD, DoP and DSD-to-PCM as separate features; each requires complete decoder/transport/device validation.
+- Additional formats after decoder/license and end-to-end path review.
 
-### P4 — advanced formats and connectivity
+### P6 — additional connectivity
+- Network file access/server protocols after privacy/security review.
+- UPnP/DLNA after protocol/interoperability testing.
+- Android Auto, widgets and platform integrations as separately scoped features.
+- External services only with legitimate APIs, authorization and agreements.
 
-- Native DSD, DoP, or DSD-to-PCM only where the complete path supports it.
-- Additional formats after decoder/license review.
-- Network file access and server protocols after security/reliability review.
-- UPnP/DLNA features after protocol and interoperability testing.
-- Android Auto and widgets.
-- External services only with legitimate APIs, authorization, and agreements.
+## 6. Output modes and reporting
 
-## 5. Output modes
+Keep these states distinct:
 
-1. **Android audio output:** standard Android audio framework/shared path. This is the baseline and must not be called bit-perfect without independent verification.
-2. **Direct USB / processed:** direct USB active but DSP, volume processing, or conversion modifies samples.
-3. **Direct USB / bit-perfect eligible:** direct transport active, samples preserved, DSP and conversion bypassed, volume behavior understood, and preconditions evidenced. Say "verified bit-perfect" only with appropriate independent verification.
-4. **Unavailable / failed:** explain failure; do not silently switch modes.
+1. **Android shared output:** standard Android path; not bit-perfect by default.
+2. **Android HAL bit-perfect reported:** API exposes and accepts BIT_PERFECT mixer behavior; framework evidence, not independent DAC verification.
+3. **Direct USB / processed:** native USB active, but processing/conversion changes PCM samples.
+4. **Direct USB / bit-perfect eligible:** exact sample representation preserved in software; DSP/conversion bypassed and transport preconditions met.
+5. **USB transport verified:** independent evidence validates exact frames/bytes and packet delivery for a tested configuration. Does not prove DAC internals.
+6. **DAC-side digital verification:** only with suitable independent digital capture/loopback or instrumented device.
+7. **Unavailable / failed / unknown:** explain why; do not silently relabel another path as equivalent.
 
-## 6. Signal-path transparency
+Expose source/container/codec/rate/valid bits/channels, decoder output, active DSP/gain/software volume, hardware-control state, backend/route, negotiated format, clock/transport, conversion status and verification scope.
 
-Expose separately:
-- Source file/container, codec, sample rate, bit depth, channels, encoding where known.
-- Decoder output format.
-- Active DSP and gain/volume processing.
-- Selected output backend and Android route.
-- Negotiated output sample format/rate/channels.
-- USB device identity and capabilities where available.
-- Resampling/conversion status.
-- Verification level and evidence.
-
-A displayed format match alone is not proof that every sample reached the DAC unchanged.
+A matching format label is never proof that every sample reached the DAC unchanged.
 
 ## 7. UX principles
 
-- A clear, welcoming library and Now Playing workflow for non-technical users.
-- Fast access to queue, folders, search, audio controls, and settings without hiding important state.
-- Detailed signal-path information for users who want it, without forcing technical jargon on everyone.
-- Original visual language, layouts, icons, typography, and assets.
-- Responsive layouts, accessibility labels, large-text support, and dark/light themes.
-- Device/OEM-aware behavior without hard-coded assumptions about one phone.
+- Welcoming library and Now Playing workflow for non-technical users.
+- Advanced output controls/diagnostics are discoverable without forcing jargon on everyone.
+- Explain why a route/mode is unavailable and what changed after fallback.
+- Show detailed signal path for users who want it.
+- Original visual language, layouts, icons, typography and assets.
+- Responsive layouts, accessibility labels, large-text support, dark/light themes and localization.
+- Expensive DACs or a particular OEM/phone are not prerequisites for basic playback.
 
 ## 8. Non-functional requirements
 
-- No glitches, deadlocks, or resource leaks under supported playback.
-- Robust USB disconnect/reconnect, focus loss, calls, route changes, and process recreation.
-- Bounded memory and battery use across the supported Android range.
-- No network requirement for local playback.
-- No undisclosed collection or transmission of user data.
-- Reproducible diagnostics without private media.
-- Automated logic/integration tests; physical device tests mandatory for transport claims.
-- Test on more than one Android OEM before release claims of broad compatibility.
+- No glitches, deadlocks, memory leaks or unbounded buffers under supported playback.
+- Robust USB detach/attach, focus loss, calls, route changes, process recreation and power changes.
+- Bounded memory, CPU, thermal and battery use.
+- Offline operation for core local playback.
+- No undisclosed collection/transmission of user data.
+- Useful diagnostics without private media or serial identifiers.
+- Automated parser/planner/PCM/decoder/lifecycle tests; physical-device tests mandatory for transport claims.
+- At least two Android OEMs and multiple DAC implementations before broad direct-USB claims.
+- Publish per-feature known limitations; never extrapolate one reference test to all Android hardware.
 
 ## 9. Out of scope unless separately approved
 
-- Copying UAPP source, branding, graphics, or proprietary implementation.
+- Copying UAPP source, branding, graphics or proprietary implementation.
 - Circumventing DRM or extracting protected streaming audio.
-- Claiming codec, service, USB mode, sample rate, or DSD support without evidence.
-- Requiring cloud account or paid API for basic local playback.
+- Guaranteeing all phones or DACs can operate bit-perfect.
+- Claiming a UAC revision, codec, sample rate, bit depth or DSD mode without end-to-end evidence.
+- Requiring cloud accounts or paid APIs for basic local playback.
 
 ## 10. Definition of done
 
-A feature is done only when acceptance criteria are met, relevant tests pass, failure paths and limitations are documented, UI reflects actual engine state, compatibility is measured where applicable, and unsupported claims are removed.
+A feature is done only when acceptance criteria are met, relevant tests pass, failure paths/limitations are documented, UI reflects actual engine state, compatibility is measured where applicable and unsupported claims are removed.
