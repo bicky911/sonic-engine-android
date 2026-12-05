@@ -18,6 +18,7 @@ import androidx.media3.exoplayer.audio.AudioOutput
 import androidx.media3.exoplayer.audio.AudioOutputProvider
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.TrimmingAudioProcessor
+import dev.bicky.sonicplayer.audio.output.AudioDiagnosticsStore
 import dev.bicky.sonicplayer.audio.output.ProcessingInventoryStatus
 import dev.bicky.sonicplayer.audio.output.SampleProcessingOperation
 import dev.bicky.sonicplayer.audio.output.SampleProcessingState
@@ -261,6 +262,7 @@ class SamplePreservingPcmAudioSink(
             )
         }
         validateExactOutputFormat(format, outputConfig)
+        AudioDiagnosticsStore.recordDecodedFormat(format)
 
         configureTrimmer(
             format,
@@ -512,6 +514,7 @@ class SamplePreservingPcmAudioSink(
     override fun setPreferredDevice(audioDeviceInfo: AudioDeviceInfo?) {
         if (preferredDevice?.id == audioDeviceInfo?.id) return
         preferredDevice = audioDeviceInfo
+        AudioDiagnosticsStore.recordRoutingRequest(audioDeviceInfo)
         // Preserve queued PCM and the trimmer's held tail during live routing
         // changes. A new device's mixer preference is not claimed until a
         // freshly created AudioOutput has requested it.
@@ -917,6 +920,7 @@ class SamplePreservingPcmAudioSink(
 
         audioOutput = output
         audioOutputConfig = configuration.outputConfig
+        AudioDiagnosticsStore.recordAudioOutputCreated(output)
         output.addListener(outputListener)
         output.setVolume(volume)
         output.setPlaybackParameters(playbackParameters)
@@ -954,6 +958,7 @@ class SamplePreservingPcmAudioSink(
         output.removeListener(outputListener)
         val config = audioOutputConfig
         output.release()
+        AudioDiagnosticsStore.recordAudioOutputReleased()
         if (config != null) {
             audioSinkListener?.onAudioTrackReleased(
                 AudioSink.AudioTrackConfig(
