@@ -64,7 +64,7 @@ class PcmToUsbInt32PackerTest {
         val msb = pcm(
             bytes = byteArrayOf(
                 0x00, 0x56, 0x34, 0x12, // 0x12345600, valid bits in high 24
-                0x00, 0x00, 0x80.toByte(), 0xFF.toByte() // -8388608, high 24
+                0x00, 0x00, 0x00, 0x80.toByte() // -8388608, high 24
             ),
             validBits = 24,
             containerBits = 32,
