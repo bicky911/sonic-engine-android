@@ -144,6 +144,7 @@ class AndroidPreferredMixerOutputBackend(
             "An Android preferred-mixer session already owns this USB sink in this process."
         }
 
+        val previousPreference = audioManager.getPreferredMixerAttributes(attributes, device)
         var preferenceApplied = false
         var track: AudioTrack? = null
         try {
@@ -179,6 +180,7 @@ class AndroidPreferredMixerOutputBackend(
                 audioAttributes = attributes,
                 device = device,
                 mixerAttributes = mixer,
+                previousMixerAttributes = previousPreference,
                 plan = plan,
                 track = track
             )
@@ -186,7 +188,9 @@ class AndroidPreferredMixerOutputBackend(
             runCatching { track?.release() }.onFailure(failure::addSuppressed)
             if (preferenceApplied) {
                 runCatching {
-                    clearPreferredMixerOrConfirmAbsent(attributes, device)
+                    check(restorePreferredMixerOrConfirm(attributes, device, previousPreference)) {
+                        "Android did not confirm restoration of the previous preferred mixer attributes."
+                    }
                 }.onFailure(failure::addSuppressed)
             }
             ActiveUsbMixerRegistry.release(device.id)
@@ -216,12 +220,20 @@ class AndroidPreferredMixerOutputBackend(
         unavailableReason = reason
     )
 
-    private fun clearPreferredMixerOrConfirmAbsent(
+    private fun restorePreferredMixerOrConfirm(
         attributes: AudioAttributes,
-        device: AudioDeviceInfo
+        device: AudioDeviceInfo,
+        previous: AudioMixerAttributes?
     ): Boolean {
-        val removed = audioManager.clearPreferredMixerAttributes(attributes, device)
-        return removed || audioManager.getPreferredMixerAttributes(attributes, device) == null
+        return if (previous == null) {
+            val removed = audioManager.clearPreferredMixerAttributes(attributes, device)
+            removed || audioManager.getPreferredMixerAttributes(attributes, device) == null
+        } else {
+            val restored = audioManager.setPreferredMixerAttributes(attributes, device, previous)
+            val reported = audioManager.getPreferredMixerAttributes(attributes, device)
+            restored && reported?.mixerBehavior == previous.mixerBehavior &&
+                reported.format == previous.format
+        }
     }
 }
 
@@ -243,6 +255,7 @@ private class AndroidPreferredMixerSession(
     private val audioAttributes: AudioAttributes,
     private val device: AudioDeviceInfo,
     private val mixerAttributes: AudioMixerAttributes,
+    private val previousMixerAttributes: AudioMixerAttributes?,
     private val plan: OutputPlan,
     private val track: AudioTrack
 ) : AudioOutputSession {
@@ -250,7 +263,7 @@ private class AndroidPreferredMixerSession(
 
     private var started = false
     private var trackReleased = false
-    private var preferenceCleared = false
+    private var preferenceRestored = false
     private var closed = false
     private var directScratch: ByteBuffer? = null
 
@@ -345,10 +358,10 @@ private class AndroidPreferredMixerSession(
             started = false
         }
 
-        if (!preferenceCleared) {
-            preferenceCleared = clearPreferredMixerOrConfirmAbsent()
-            check(preferenceCleared) {
-                "Android did not confirm that the preferred mixer attributes were cleared."
+        if (!preferenceRestored) {
+            preferenceRestored = restorePreferredMixerOrConfirm()
+            check(preferenceRestored) {
+                "Android did not confirm restoration of the previous preferred mixer attributes."
             }
         }
 
@@ -380,8 +393,19 @@ private class AndroidPreferredMixerSession(
             current.format == mixerAttributes.format
     }
 
-    private fun clearPreferredMixerOrConfirmAbsent(): Boolean {
-        val removed = audioManager.clearPreferredMixerAttributes(audioAttributes, device)
-        return removed || audioManager.getPreferredMixerAttributes(audioAttributes, device) == null
+    private fun restorePreferredMixerOrConfirm(): Boolean {
+        return if (previousMixerAttributes == null) {
+            val removed = audioManager.clearPreferredMixerAttributes(audioAttributes, device)
+            removed || audioManager.getPreferredMixerAttributes(audioAttributes, device) == null
+        } else {
+            val restored = audioManager.setPreferredMixerAttributes(
+                audioAttributes,
+                device,
+                previousMixerAttributes
+            )
+            val reported = audioManager.getPreferredMixerAttributes(audioAttributes, device)
+            restored && reported?.mixerBehavior == previousMixerAttributes.mixerBehavior &&
+                reported.format == previousMixerAttributes.format
+        }
     }
 }
