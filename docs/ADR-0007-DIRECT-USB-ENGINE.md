@@ -62,3 +62,15 @@ A POC passing CI is not hardware validation. A successful physical playback test
 ## Revisit conditions
 
 Stop or redesign the direct backend if the target Android build does not reliably expose the USB file descriptor, if interface ownership cannot be safely restored, if transfer pacing cannot be validated, or if the implementation causes repeatable distortion, dropouts, or system instability.
+
+## Media3 integration constraints
+
+Source inspection of the Media3 sink used by this project found that its standard `DefaultAudioSink` path is not suitable as the direct-USB sample-preserving path:
+
+- It applies a PCM startup volume ramp before writing output buffers.
+- When float output is disabled, its integer PCM pipeline uses `ToInt16PcmAudioProcessor`, so high-resolution integer PCM can be reduced to 16-bit before reaching a custom `AudioOutputProvider`.
+- Its sink-level volume is forwarded to `AudioOutput.setVolume()`. A direct backend must map this to device hardware volume when available, and must not silently apply sample gain if it intends to retain sample-preservation eligibility.
+
+The existing `SamplePreservingPcmAudioSink` bypasses the standard sink's startup ramp and retains the configured PCM encoding at its output-provider boundary. It currently sits over an Android-managed output path and has not been validated with native USB transport. It is therefore a candidate adapter for a separate direct-USB mode, not a proven solution and not a replacement for the normal Android-managed path.
+
+The first native boundary uses signed 32-bit left-justified interleaved PCM. `PcmToUsbInt32Packer` now provides a pure Kotlin, testable representation conversion for signed integer PCM (1–32 valid bits in 8/16/24/32-bit containers). It does not apply gain, resample, dither or clip, and rejects float, unsigned and planar PCM. This does not prove the decoder supplied the original file's full precision; the decoder output format must be recorded and compared with source metadata before any bit-perfect eligibility claim.
