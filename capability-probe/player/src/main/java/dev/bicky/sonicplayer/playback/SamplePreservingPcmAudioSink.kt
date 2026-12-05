@@ -402,7 +402,7 @@ class SamplePreservingPcmAudioSink(
         if (this.audioAttributes == audioAttributes) return
         this.audioAttributes = audioAttributes
         audioSessionId = C.AUDIO_SESSION_ID_UNSET
-        flush()
+        reconfigureOutputAndFlush()
     }
 
     override fun getAudioAttributes(): AudioAttributes = audioAttributes
@@ -410,7 +410,7 @@ class SamplePreservingPcmAudioSink(
     override fun setAudioSessionId(audioSessionId: Int) {
         if (this.audioSessionId == audioSessionId) return
         this.audioSessionId = audioSessionId
-        flush()
+        reconfigureOutputAndFlush()
     }
 
     override fun setAuxEffectInfo(auxEffectInfo: AuxEffectInfo) {
@@ -430,7 +430,7 @@ class SamplePreservingPcmAudioSink(
     override fun setVirtualDeviceId(virtualDeviceId: Int) {
         if (this.virtualDeviceId == virtualDeviceId) return
         this.virtualDeviceId = virtualDeviceId
-        flush()
+        reconfigureOutputAndFlush()
     }
 
     override fun setOutputStreamOffsetUs(outputStreamOffsetUs: Long) {
@@ -587,6 +587,44 @@ class SamplePreservingPcmAudioSink(
             builder.setPreferredBufferSize(preferredBufferSize)
         }
         return builder.build()
+    }
+
+
+    /**
+     * Rebuilds the provider's output config after a routing/session attribute
+     * change. Reusing a stale OutputConfig would retain the old audio attributes,
+     * session ID or virtual device even though the next AudioOutput is new.
+     */
+    private fun reconfigureOutputAndFlush() {
+        val format = pendingConfiguration?.format ?: activeConfiguration?.format
+        if (format != null) {
+            val formatConfig = buildFormatConfig(format)
+            val support = runCatching {
+                audioOutputProvider.getFormatSupport(formatConfig)
+            }.getOrElse { failure ->
+                throw IllegalStateException("Unable to recheck PCM output support.", failure)
+            }
+            check(support.supportLevel == AudioOutputProvider.FORMAT_SUPPORTED_DIRECTLY) {
+                "The output provider no longer supports the active PCM format directly."
+            }
+
+            val outputConfig = try {
+                audioOutputProvider.getOutputConfig(formatConfig)
+            } catch (failure: AudioOutputProvider.ConfigurationException) {
+                throw IllegalStateException("Unable to rebuild PCM output configuration.", failure)
+            }
+            validateExactOutputFormat(format, outputConfig)
+
+            activeConfiguration = SinkConfiguration(format, formatConfig, outputConfig)
+            pendingConfiguration = null
+            pendingConfigurationEndQueued = false
+            configureTrimmer(
+                format,
+                startTrimFrames = format.encoderDelay.coerceAtLeast(0),
+                endTrimFrames = format.encoderPadding.coerceAtLeast(0)
+            )
+        }
+        flush()
     }
 
     private fun configureTrimmer(
