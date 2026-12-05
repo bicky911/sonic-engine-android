@@ -1,6 +1,6 @@
 # Technical Architecture
 
-**Status:** Proposed architecture. Android platform USB output and custom direct USB are separate backends; the target device remains untested.
+**Status:** Proposed modular architecture. Android platform USB output and custom direct USB are separate backends. A third-party player has reported direct UAC1 playback on the S25 Ultra with one DAC; Sonic's own implementation remains untested.
 
 ## 1. Platform strategy
 - Kotlin for Android application, lifecycle, MediaSession, storage, USB permission flow, and platform audio integration.
@@ -25,9 +25,11 @@ Use Android's audio framework with `AudioManager` and `AudioTrack`. On API 34+, 
 ### B. Native direct USB backend — conditional research path
 The public Android `UsbRequest` API supports bulk and interrupt transfers, not isochronous streaming. A native path may be possible by obtaining USB permission through `UsbManager`, opening the device, and passing `UsbDeviceConnection.getFileDescriptor()` to native code. libusb documents this Android pattern with `libusb_wrap_sys_device()`, but warns it is not guaranteed across Android versions.
 
-Do not treat the presence of libusb isochronous APIs as proof they work on the target Android kernel/firmware. Validate permission, interface ownership, isochronous URBs, packet completion status, timing/feedback, sustained playback, and recovery on the actual device. Direct interface takeover may conflict with Android's USB audio HAL and other system audio; account for that explicitly.
+Do not treat the presence of libusb isochronous APIs as proof they work on every Android kernel/firmware. A supplied third-party report now provides positive reference-device evidence on the S25 Ultra + one UAC1 DAC: it claims successful interface claims and sustained synchronous isochronous playback with zero reported underruns in several sessions. This justifies a bounded Sonic implementation spike, but does not validate Sonic's own transport or broad compatibility.
 
-This backend is not approved for product implementation until the bounded POC passes and the tradeoffs are documented.
+For the reference UAC1 device, the reported topology is interface 1 alt 1 (stereo PCM24, 44.1/48 kHz, OUT 0x03, 288-byte max packet) and alt 2 (stereo PCM16, 44.1/48 kHz, OUT 0x03, 192-byte max packet). The endpoint is synchronous isochronous, not asynchronous-feedback. Its UAC1 class-specific endpoint descriptor advertises sampling-frequency control. The capture interface and HID interface are not playback modes.
+
+The native backend remains unapproved for general release until Sonic's own POC proves packet completion accounting, SOF-synchronous pacing, safe device controls, disconnect recovery, and system-audio hand-back. Direct interface takeover may conflict with Android's USB audio HAL and other system audio; account for that explicitly.
 
 ## 3. Modules
 - **App:** navigation, screens, settings, theme, accessibility, UI state. UI observes engine state and does not own audio resources.
@@ -57,9 +59,12 @@ For the Android framework route, record:
 For a native direct route, record:
 - VID/PID and complete descriptors.
 - UAC revision, interfaces and alternate settings.
+- Type I/II/III format descriptors, channel count, subframe size, resolution, and advertised discrete/continuous rates.
+- Feature Unit controls and terminal links.
 - Endpoint transfer type, packet capacity/interval, synchronization and usage types.
-- Clock sources, selectors, and explicit/implicit feedback topology.
-- Runtime transfer submission/completion/error counts.
+- Clock sources, selectors, and explicit/implicit feedback topology where relevant.
+- Sampling-frequency control request and accepted device state.
+- Runtime transfer submission/completion/error counts, packet frame counts, underruns, disconnects, and recovery.
 
 Never infer a device's capabilities from marketing text or another device's descriptors.
 
