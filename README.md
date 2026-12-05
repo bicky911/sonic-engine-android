@@ -26,7 +26,7 @@ The first player build includes:
 - A local file list stored on-device.
 - Play, pause, previous, next, seek, and a queue made from the selected library.
 - Background playback through a Media3 `MediaSessionService`, including system media controls.
-- Media3 ExoPlayer with the optional FLAC decoder extension.
+- Media3 ExoPlayer using Android's available platform decoders; separately bundled software codec extensions are deferred.
 - Android-managed output routing.
 
 ## Audio integrity rules
