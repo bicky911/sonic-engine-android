@@ -55,6 +55,7 @@ The first player build includes:
 - Android USB audio research: [docs/ANDROID_USB_AUDIO_RESEARCH.md](docs/ANDROID_USB_AUDIO_RESEARCH.md)
 - Roadmap: [docs/ROADMAP.md](docs/ROADMAP.md)
 - Decisions: [docs/DECISIONS.md](docs/DECISIONS.md)
+- Native USB foundation: [docs/ADR-0008-LIBUSB-DEPENDENCY.md](docs/ADR-0008-LIBUSB-DEPENDENCY.md)
 - Probe app and build instructions: [capability-probe/README.md](capability-probe/README.md)
 - Agent instructions: [AGENTS.md](AGENTS.md)
 
