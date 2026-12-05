@@ -287,11 +287,15 @@ class SamplePreservingPcmAudioSink(
         }
 
         if (discontinuityPending && inputBuffer == null) {
-            // Keep output already generated for the old position. Drop the
-            // processor's held tail before accepting samples at the new PTS.
-            trimmingProcessor.flush()
-            resetStreamTiming()
-            seekStartDetectionPending = true
+            // A stream reconfiguration already resets stream timing and arms
+            // its new encoder delay. Only flush the held tail for an intra-
+            // stream discontinuity; do not accidentally cancel a new track's
+            // encoder-delay trim at a period boundary.
+            if (streamStarted) {
+                trimmingProcessor.flush()
+                resetStreamTiming()
+                seekStartDetectionPending = true
+            }
             discontinuityPending = false
         }
 
