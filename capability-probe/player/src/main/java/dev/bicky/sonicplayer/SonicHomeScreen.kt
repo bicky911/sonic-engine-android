@@ -51,6 +51,8 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
+import dev.bicky.sonicplayer.audio.output.AudioDiagnosticsSnapshot
+import dev.bicky.sonicplayer.audio.output.AudioDiagnosticsStore
 import dev.bicky.sonicplayer.library.LocalAudioTrack
 import kotlinx.coroutines.delay
 
@@ -90,7 +92,8 @@ fun SonicHomeScreen(
     onPlayTrack: (Int) -> Unit,
     onTogglePlayback: () -> Unit,
     onPrevious: () -> Unit,
-    onNext: () -> Unit
+    onNext: () -> Unit,
+    onCopyDiagnostics: () -> Unit
 ) {
     var currentTitle by remember(controller) {
         mutableStateOf(controller?.currentMediaItem?.mediaMetadata?.title?.toString().orEmpty())
@@ -104,6 +107,14 @@ fun SonicHomeScreen(
     var isSeeking by remember(controller) { mutableStateOf(false) }
     var seekPosition by remember(controller) { mutableFloatStateOf(0f) }
     var playbackError by remember(controller) { mutableStateOf<String?>(null) }
+    var diagnostics by remember { mutableStateOf(AudioDiagnosticsStore.snapshot) }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            diagnostics = AudioDiagnosticsStore.snapshot
+            delay(1_000L)
+        }
+    }
 
     val refreshPlaybackState = {
         currentTitle = controller?.currentMediaItem?.mediaMetadata?.title?.toString().orEmpty()
@@ -288,6 +299,13 @@ fun SonicHomeScreen(
                 item {
                     OutputPathCard()
                 }
+
+                item {
+                    AudioDiagnosticsCard(
+                        snapshot = diagnostics,
+                        onCopyDiagnostics = onCopyDiagnostics
+                    )
+                }
             }
         }
     }
@@ -401,6 +419,75 @@ private fun TrackRow(
 }
 
 @Composable
+private fun AudioDiagnosticsCard(
+    snapshot: AudioDiagnosticsSnapshot,
+    onCopyDiagnostics: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = PanelBackground)
+    ) {
+        Column(
+            modifier = Modifier.padding(17.dp),
+            verticalArrangement = Arrangement.spacedBy(9.dp)
+        ) {
+            Text(
+                text = "HARDWARE TEST REPORT",
+                color = AccentMint,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.5.sp
+            )
+            DiagnosticRow("USB target", snapshot.preferredUsbDevice)
+            DiagnosticRow("Decoded PCM", snapshot.sourcePcmFormat)
+            DiagnosticRow("Output config", snapshot.configuredOutput)
+            DiagnosticRow("AudioOutput", snapshot.runtimeOutput)
+            DiagnosticRow("Mixer", snapshot.mixerPreference)
+            DiagnosticRow("Active route", snapshot.activeRoute)
+            Button(
+                onClick = onCopyDiagnostics,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = AccentMint,
+                    contentColor = Color(0xFF09251E)
+                ),
+                contentPadding = PaddingValues(horizontal = 15.dp, vertical = 9.dp)
+            ) {
+                Text("Copy diagnostic report", fontWeight = FontWeight.SemiBold)
+            }
+            Text(
+                text = "Bit-perfect is not verified. The report separates Android API observations from the actual USB/DAC signal path.",
+                color = MutedText,
+                fontSize = 11.sp,
+                lineHeight = 16.sp
+            )
+        }
+    }
+}
+
+@Composable
+private fun DiagnosticRow(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.Top
+    ) {
+        Text(
+            text = label,
+            color = MutedText,
+            fontSize = 11.sp,
+            modifier = Modifier.width(86.dp)
+        )
+        Text(
+            text = value,
+            color = MainText,
+            fontSize = 11.sp,
+            lineHeight = 16.sp,
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+@Composable
 private fun OutputPathCard() {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -425,7 +512,7 @@ private fun OutputPathCard() {
                 fontWeight = FontWeight.SemiBold
             )
             Text(
-                text = "Phone speakers, Bluetooth and connected USB DACs use the route selected by Android in this first build. A separate direct-USB engine and verified bit-perfect mode are not implemented yet.",
+                text = "USB sinks are selected as the preferred Android AudioTrack route when detected. Playback still uses Android AudioTrack/HAL; direct UAC transport and end-to-end bit-perfect verification are not implemented.",
                 color = MutedText,
                 fontSize = 12.sp,
                 lineHeight = 18.sp
