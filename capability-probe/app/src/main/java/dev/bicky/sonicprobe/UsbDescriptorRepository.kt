@@ -5,6 +5,21 @@ import android.content.pm.PackageManager
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbDeviceConnection
 import android.hardware.usb.UsbManager
+import android.app.PendingIntent
+import android.os.Build
+
+/**
+ * Creates a USB permission result PendingIntent. Android's USB service must fill in the
+ * permission result extras when it sends the PendingIntent, so Android 12+ requires MUTABLE.
+ * The caller still scopes the action to its own package and uses a non-exported receiver.
+ */
+fun usbPermissionPendingIntentFlags(sdkInt: Int): Int {
+    var flags = PendingIntent.FLAG_UPDATE_CURRENT
+    if (sdkInt >= Build.VERSION_CODES.S) {
+        flags = flags or PendingIntent.FLAG_MUTABLE
+    }
+    return flags
+}
 
 /**
  * Read-only USB descriptor access.
