@@ -63,10 +63,12 @@ class AndroidPreferredMixerMedia3OutputProvider(
             }
         }
 
-        AudioDiagnosticsStore.recordMixerProfiles(
-            device,
+        val mixerProfiles = if (Build.VERSION.SDK_INT >= 34) {
             runCatching { audioManager.getSupportedMixerAttributes(device) }.getOrNull()
-        )
+        } else {
+            null
+        }
+        AudioDiagnosticsStore.recordMixerProfiles(device, mixerProfiles)
 
         val output = if (
             Build.VERSION.SDK_INT >= 34 &&
