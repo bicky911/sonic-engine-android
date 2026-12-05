@@ -5,7 +5,7 @@ plugins {
 
 android {
     namespace = "dev.bicky.sonicplayer"
-    compileSdk = 37
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "dev.bicky.sonicplayer"
