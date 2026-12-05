@@ -14,7 +14,11 @@ The project is being developed for a broad Android audience. Basic local playbac
 - [x] Measure framework mixer capabilities on the S25 Ultra with the baseline USB headphone; only DEFAULT profiles were returned.
 - [x] Implement read-only USB descriptor parsing and report formatting.
 - [x] Implement USB Host enumeration, explicit permission request, and read-only descriptor access in Sonic Probe.
-- [ ] Run USB permission and descriptor scan on the physical S25 Ultra.
+- [x] Receive a real UAC1 DAC descriptor dump and third-party direct-USB playback logs from the S25 Ultra (VID 0x3654, PID 0x5678).
+- [x] Implement UAC1 Type I format/rate and Feature Unit parsing with a regression fixture from the supplied raw descriptor.
+- [ ] Verify Sonic Probe's own USB Host permission and descriptor flow physically.
+- [ ] Reproduce direct-USB playback and disconnect/reconnect recovery with Sonic's own engine on this phone/DAC.
+- [ ] Resolve the third-party "bit-perfect" versus "dithered" log discrepancy using sample-path tracing or independent sample comparison.
 - [ ] Repeat descriptor and framework comparison with additional DACs and Android devices.
 
 ## Phase 1 — output capability proof-of-concept
@@ -25,8 +29,9 @@ The project is being developed for a broad Android audience. Basic local playbac
 - [x] Verify unit tests and debug APK assembly in GitHub Actions run #96.
 - [ ] Test the USB permission and descriptor flow physically.
 - [ ] Run active sample/transport validation; document what can and cannot be verified.
-- [ ] Run a bounded native isochronous transport experiment if justified.
-- [ ] Record platform/native go-no-go decisions.
+- [x] Third-party logs demonstrate libusb isochronous playback on the S25 Ultra with one UAC1 DAC, including multi-minute sessions reported with zero underruns.
+- [ ] Reproduce active streaming and packet/error accounting in Sonic's own implementation.
+- [ ] Record a device-specific native USB go/no-go result after our implementation passes.
 
 ## Phase 2 — core local playback
 - [x] Add a standalone user-facing Android player application module.
@@ -79,6 +84,6 @@ The project is being developed for a broad Android audience. Basic local playbac
 - [ ] Publish a compatibility matrix and known limitations.
 - [ ] Set up reproducible release builds and signing outside the public repository.
 
-**USB probe evidence:** GitHub Actions run #96 passed its unit tests and debug APK assembly on 2026-12-05. The physical USB Host permission/descriptor flow, sustained playback, and bit-perfect sample verification remain untested.
+**USB probe evidence:** GitHub Actions run #96 passed the original descriptor-parser unit tests and debug APK assembly on 2026-12-05. A separate third-party diagnostic has since supplied a real UAC1 DAC descriptor and logs of direct USB streaming on the S25 Ultra. Sonic's new UAC1 format/Feature Unit parser and real-device fixture still require CI verification; our own USB Host permission flow, direct transport, recovery, and sample-identity verification remain untested.
 
 **Player foundation status:** the player module has been added on `feat/player-foundation`. Its first clean CI build is the immediate verification gate; no physical playback result is claimed.
