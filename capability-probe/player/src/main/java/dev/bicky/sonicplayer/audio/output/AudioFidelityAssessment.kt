@@ -57,13 +57,13 @@ data class FidelityVerificationEvidence(
         when (stage) {
             FidelityVerificationStage.ANDROID_BIT_PERFECT_MIXER_REPORTED -> {
                 require(method == FidelityVerificationMethod.ANDROID_PREFERRED_MIXER_REPORT) {
-                    "Android HAL reports must use the Android HAL report method."
+                    "Android preferred-mixer evidence must use the preferred-mixer report method."
                 }
                 require(evidence.source == CapabilityEvidenceSource.ANDROID_API) {
-                    "An Android HAL report must cite Android API evidence."
+                    "An Android preferred-mixer report must cite Android API evidence."
                 }
                 require(evidence.level != CapabilityEvidenceLevel.DECLARED) {
-                    "A HAL report must be observed, not merely declared."
+                    "A preferred-mixer report must be observed, not merely declared."
                 }
             }
 
@@ -209,6 +209,8 @@ object AudioFidelityAssessor {
                         "The backend is exclusive/direct, but unchanged PCM payload delivery is not yet established."
                     OutputSamplePathGuarantee.UNKNOWN ->
                         "The backend's sample-payload preservation behavior is unknown."
+                    OutputSamplePathGuarantee.ANDROID_BIT_PERFECT_MIXER_SUPPORTED ->
+                        error("Handled above.")
                     OutputSamplePathGuarantee.DIRECT_PCM_PAYLOAD_PRESERVING ->
                         error("Handled above.")
                 }
