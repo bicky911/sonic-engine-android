@@ -138,6 +138,23 @@ data class AudioFidelityAssessment(
 )
 
 /**
+ * Media3 1.11.1 DefaultAudioSink applies a 20 ms PCM startup volume ramp.
+ * Its complete processor inventory is not exposed by the public output
+ * provider, so the path is explicitly marked incomplete and not eligible.
+ */
+object Media3DefaultAudioSinkFidelityProfile {
+    val processingInventory: ProcessingInventoryStatus =
+        ProcessingInventoryStatus.INCOMPLETE
+
+    val knownProcessing: List<SampleProcessingStep> = listOf(
+        SampleProcessingStep(
+            operation = SampleProcessingOperation.MEDIA3_STARTUP_VOLUME_RAMP,
+            state = SampleProcessingState.APPLIED
+        )
+    )
+}
+
+/**
  * Produces conservative claims. "Eligible" only means the declared software
  * path is suitable for further end-to-end verification; it is not a claim that
  * USB packets or DAC output have been verified.
