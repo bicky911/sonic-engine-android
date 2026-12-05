@@ -12,6 +12,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import dev.bicky.sonicplayer.audio.output.AndroidPreferredMixerMedia3OutputProvider
+import dev.bicky.sonicplayer.audio.output.AudioDiagnosticsStore
 
 @OptIn(UnstableApi::class)
 class PlaybackService : MediaSessionService() {
@@ -33,6 +34,10 @@ class PlaybackService : MediaSessionService() {
 
         val preferredUsbDevice = findPreferredUsbOutput(manager)
         preferredUsbDeviceId = preferredUsbDevice?.id
+        AudioDiagnosticsStore.recordUsbSelection(
+            preferredUsbDevice,
+            "USB output inventory checked when playback service started."
+        )
 
         val outputProvider = AndroidPreferredMixerMedia3OutputProvider(this) {
             preferredUsbDeviceId
@@ -95,6 +100,10 @@ class PlaybackService : MediaSessionService() {
 
     private fun refreshPreferredUsbOutput(manager: AudioManager) {
         val preferredUsbDevice = findPreferredUsbOutput(manager)
+        AudioDiagnosticsStore.recordUsbSelection(
+            preferredUsbDevice,
+            "USB output inventory refreshed after an Android audio-device callback."
+        )
         val nextId = preferredUsbDevice?.id
         if (nextId == preferredUsbDeviceId) return
 
