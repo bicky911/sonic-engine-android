@@ -55,6 +55,97 @@ class UsbDescriptorParserTest {
     }
 
     @Test
+    fun parsesTheSuppliedS25UltraUac1DacDescriptorFixture() {
+        val raw = """
+            12 01 10 01 00 00 00 40 54 36 78 56 10 01 01 02 03 01
+            09 02 14 01 04 01 00 80 19
+            08 0b 00 03 01 02 00 00
+            09 04 00 00 00 01 01 00 00
+            0a 24 01 00 01 49 00 02 01 02
+            0c 24 02 01 01 01 00 02 03 00 00 00
+            0a 24 06 02 01 01 03 00 00 00
+            09 24 03 03 01 03 00 02 00
+            0c 24 02 04 01 02 00 02 03 00 00 00
+            0a 24 06 05 04 01 03 00 00 00
+            09 24 03 06 01 01 02 05 00
+            09 04 01 00 00 01 02 00 00
+            09 04 01 01 01 01 02 00 00
+            07 24 01 01 01 01 00
+            0e 24 02 01 02 03 18 02 44 ac 00 80 bb 00
+            09 05 03 0d 20 01 01 00 00
+            07 25 01 01 00 00 00
+            09 04 01 02 01 01 02 00 00
+            07 24 01 01 01 01 00
+            0e 24 02 01 02 02 10 02 44 ac 00 80 bb 00
+            09 05 03 0d c0 00 01 00 00
+            07 25 01 01 00 00 00
+            09 04 02 00 00 01 02 00 00
+            09 04 02 01 01 01 02 00 00
+            07 24 01 06 01 01 00
+            0b 24 02 01 02 02 10 01 80 bb 00
+            09 05 83 0d c0 00 01 00 00
+            07 25 01 01 00 00 00
+            09 04 03 00 01 03 00 00 00
+            09 21 01 02 00 01 22 41 00
+            07 05 82 03 08 00 01
+        """.trimIndent().split(Regex("\\s+")).map { it.toInt(16).toByte() }.toByteArray()
+
+        val result = parseUsbDescriptors(raw)
+
+        assertEquals("OK", result.status)
+        assertNotNull(result.device)
+        assertEquals(0x0110, result.device!!.usbVersionBcd)
+        assertEquals(0x3654, result.device!!.vendorId)
+        assertEquals(0x5678, result.device!!.productId)
+        assertEquals(1, result.configurations.size)
+        assertEquals(4, result.configurations.single().interfaceCount)
+        assertEquals(7, result.interfaces.size)
+
+        val control = result.interfaces.single { it.interfaceNumber == 0 }
+        assertEquals(0x0100, control.audioClassVersionBcd)
+        val playbackFeature = control.audioFeatureUnits.single { it.unitId == 2 }
+        assertEquals(1, playbackFeature.sourceId)
+        assertEquals(1, playbackFeature.controlSizeBytes)
+        assertEquals(0x03L, playbackFeature.masterControlBits)
+        assertEquals(listOf(0x00L, 0x00L), playbackFeature.channelControlBits)
+
+        val pcm24 = result.interfaces.single { it.interfaceNumber == 1 && it.alternateSetting == 1 }
+        assertEquals(1, pcm24.audioStreamingGeneral?.terminalLink)
+        assertEquals(0x0001, pcm24.audioStreamingGeneral?.formatTag)
+        assertEquals(2, pcm24.audioTypeIFormat?.channelCount)
+        assertEquals(3, pcm24.audioTypeIFormat?.subframeSizeBytes)
+        assertEquals(24, pcm24.audioTypeIFormat?.bitResolution)
+        assertEquals(listOf(44_100, 48_000), pcm24.audioTypeIFormat?.sampleRatesHz)
+        val pcm24Endpoint = pcm24.endpoints.single()
+        assertEquals(0x03, pcm24Endpoint.address)
+        assertEquals("OUT", pcm24Endpoint.direction)
+        assertEquals(1, pcm24Endpoint.transferType)
+        assertEquals(3, pcm24Endpoint.synchronizationType)
+        assertEquals(0, pcm24Endpoint.usageType)
+        assertEquals(288, pcm24Endpoint.maxPacketSize)
+        assertEquals(1, pcm24Endpoint.interval)
+
+        val pcm16 = result.interfaces.single { it.interfaceNumber == 1 && it.alternateSetting == 2 }
+        assertEquals(2, pcm16.audioTypeIFormat?.subframeSizeBytes)
+        assertEquals(16, pcm16.audioTypeIFormat?.bitResolution)
+        assertEquals(listOf(44_100, 48_000), pcm16.audioTypeIFormat?.sampleRatesHz)
+        assertEquals(192, pcm16.endpoints.single().maxPacketSize)
+
+        val capture = result.interfaces.single { it.interfaceNumber == 2 && it.alternateSetting == 1 }
+        assertEquals(6, capture.audioStreamingGeneral?.terminalLink)
+        assertEquals(2, capture.audioTypeIFormat?.channelCount)
+        assertEquals(16, capture.audioTypeIFormat?.bitResolution)
+        assertEquals(listOf(48_000), capture.audioTypeIFormat?.sampleRatesHz)
+        assertEquals("IN", capture.endpoints.single().direction)
+        assertEquals(0x83, capture.endpoints.single().address)
+
+        val hid = result.interfaces.single { it.interfaceNumber == 3 }
+        assertEquals(3, hid.interfaceClass)
+        assertEquals(3, hid.endpoints.single().transferType)
+        assertEquals(8, hid.endpoints.single().maxPacketSize)
+    }
+
+    @Test
     fun keepsEveryInterfaceAlternateSettingAsASeparateRecord() {
         val raw = descriptorStream(
             configurationDescriptor(totalLength = 9 + 9 + 9 + 9, interfaces = 1),

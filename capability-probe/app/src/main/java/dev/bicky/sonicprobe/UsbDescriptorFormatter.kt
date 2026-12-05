@@ -55,6 +55,35 @@ fun formatUsbDeviceInspectionReport(report: UsbDeviceInspectionReport): String {
                             intf.classSpecificInterfaceSubtypes.joinToString { "0x%02X".format(it) }
                     )
                 }
+                intf.audioStreamingGeneral?.let { streaming ->
+                    val formatLabel = if (streaming.formatTag == 0x0001) "PCM" else "format tag 0x%04X".format(streaming.formatTag)
+                    appendLine(
+                        "    AudioStreaming: terminal link ${streaming.terminalLink}, " +
+                            "delay ${streaming.delayFrames} frame(s), $formatLabel"
+                    )
+                }
+                intf.audioTypeIFormat?.let { format ->
+                    val rates = when {
+                        format.sampleRatesHz.isNotEmpty() -> format.sampleRatesHz.joinToString(" / ") { "${it} Hz" }
+                        format.continuousSampleRateLowerHz != null && format.continuousSampleRateUpperHz != null ->
+                            "${format.continuousSampleRateLowerHz}–${format.continuousSampleRateUpperHz} Hz (continuous)"
+                        else -> "not decoded"
+                    }
+                    appendLine(
+                        "    Type I audio format: ${format.channelCount} channel(s), " +
+                            "${format.bitResolution}-bit in ${format.subframeSizeBytes}-byte subframes, rates $rates"
+                    )
+                }
+                intf.audioFeatureUnits.forEach { feature ->
+                    val mute = (feature.masterControlBits and 0x01L) != 0L
+                    val volume = (feature.masterControlBits and 0x02L) != 0L
+                    appendLine(
+                        "    Feature Unit ${feature.unitId} (source ${feature.sourceId}): " +
+                            "master mute ${if (mute) "yes" else "no"}, " +
+                            "master volume ${if (volume) "yes" else "no"}, " +
+                            "${feature.channelControlBits.size} channel control entr(y/ies)"
+                    )
+                }
                 appendLine(
                     "    Endpoints: ${intf.endpoints.size} parsed / " +
                         "${intf.declaredEndpointCount} declared"

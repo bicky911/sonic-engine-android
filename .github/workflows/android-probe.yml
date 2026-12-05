@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feat/android-usb-capability-probe
+      - feat/player-foundation
   pull_request:
     branches:
       - main
