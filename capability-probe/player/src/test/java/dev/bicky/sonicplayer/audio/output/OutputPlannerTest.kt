@@ -20,7 +20,8 @@ class OutputPlannerTest {
         id: String,
         type: OutputBackendType,
         format: PcmFormat = sourceFormat,
-        availability: OutputBackendAvailability = OutputBackendAvailability.AVAILABLE
+        availability: OutputBackendAvailability = OutputBackendAvailability.AVAILABLE,
+        samplePathGuarantee: OutputSamplePathGuarantee = OutputSamplePathGuarantee.UNKNOWN
     ) = OutputBackendCapabilities(
         backendId = id,
         backendType = type,
@@ -42,7 +43,8 @@ class OutputPlannerTest {
         } else {
             emptyList()
         },
-        routeId = "test-route"
+        routeId = "test-route",
+        samplePathGuarantee = samplePathGuarantee
     )
 
     @Test
@@ -143,4 +145,24 @@ class OutputPlannerTest {
         assertTrue(result is OutputPlanningResult.Ready)
         assertEquals(8, (result as OutputPlanningResult.Ready).plan.negotiatedFormat.channelCount)
     }
+    @Test
+    fun carriesBackendSamplePathGuaranteeIntoOutputPlan() {
+        val backend = capability(
+            id = "native-usb",
+            type = OutputBackendType.NATIVE_USB,
+            samplePathGuarantee = OutputSamplePathGuarantee.DIRECT_PCM_PAYLOAD_PRESERVING
+        )
+
+        val result = OutputPlanner.plan(
+            request = AudioOutputRequest(sourceFormat),
+            candidates = listOf(backend)
+        )
+
+        assertTrue(result is OutputPlanningResult.Ready)
+        assertEquals(
+            OutputSamplePathGuarantee.DIRECT_PCM_PAYLOAD_PRESERVING,
+            (result as OutputPlanningResult.Ready).plan.samplePathGuarantee
+        )
+    }
+
 }
