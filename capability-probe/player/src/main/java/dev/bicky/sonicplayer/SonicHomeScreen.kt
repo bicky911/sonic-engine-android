@@ -45,12 +45,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
+import dev.bicky.sonicplayer.audio.output.AudioDiagnosticsSnapshot
+import dev.bicky.sonicplayer.audio.output.AudioDiagnosticsStore
 import dev.bicky.sonicplayer.library.LocalAudioTrack
 import kotlinx.coroutines.delay
 
@@ -80,6 +83,8 @@ fun SonicPlayerTheme(content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = colors, content = content)
 }
 
+private const val MAX_TEST_VOLUME = 0.5f
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SonicHomeScreen(
@@ -90,7 +95,8 @@ fun SonicHomeScreen(
     onPlayTrack: (Int) -> Unit,
     onTogglePlayback: () -> Unit,
     onPrevious: () -> Unit,
-    onNext: () -> Unit
+    onNext: () -> Unit,
+    onCopyDiagnostics: () -> Unit
 ) {
     var currentTitle by remember(controller) {
         mutableStateOf(controller?.currentMediaItem?.mediaMetadata?.title?.toString().orEmpty())
@@ -104,12 +110,42 @@ fun SonicHomeScreen(
     var isSeeking by remember(controller) { mutableStateOf(false) }
     var seekPosition by remember(controller) { mutableFloatStateOf(0f) }
     var playbackError by remember(controller) { mutableStateOf<String?>(null) }
+    var volume by remember(controller) {
+        mutableFloatStateOf(controller?.volume ?: 0.08f)
+    }
+    var diagnostics by remember { mutableStateOf(AudioDiagnosticsStore.snapshot) }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            diagnostics = AudioDiagnosticsStore.snapshot
+            delay(1_000L)
+        }
+    }
 
     val refreshPlaybackState = {
         currentTitle = controller?.currentMediaItem?.mediaMetadata?.title?.toString().orEmpty()
         currentMediaId = controller?.currentMediaItem?.mediaId
         isPlaying = controller?.isPlaying == true
         durationMs = controller?.duration?.takeIf { it > 0L } ?: 0L
+        val observedVolume = controller?.volume ?: volume
+        volume = observedVolume.coerceIn(0f, MAX_TEST_VOLUME)
+        if (controller != null && controller.volume != volume) {
+            controller.volume = volume
+        }
+        AudioDiagnosticsStore.recordPlayerVolume(volume)
+        val playerState = when (controller?.playbackState) {
+            Player.STATE_IDLE -> "IDLE"
+            Player.STATE_BUFFERING -> "BUFFERING"
+            Player.STATE_READY -> "READY"
+            Player.STATE_ENDED -> "ENDED"
+            else -> "UNKNOWN"
+        }
+        AudioDiagnosticsStore.recordPlaybackStatus(
+            state = playerState,
+            playWhenReady = controller?.playWhenReady == true,
+            isPlaying = isPlaying,
+            error = playbackError
+        )
         if (!isSeeking) {
             positionMs = controller?.currentPosition?.coerceAtLeast(0L) ?: 0L
         }
@@ -203,6 +239,13 @@ fun SonicHomeScreen(
                     onTogglePlayback = onTogglePlayback,
                     onPrevious = onPrevious,
                     onNext = onNext,
+                    volume = volume,
+                    onVolumeChanged = { next ->
+                        val limited = next.coerceIn(0f, MAX_TEST_VOLUME)
+                        volume = limited
+                        controller?.volume = limited
+                        AudioDiagnosticsStore.recordPlayerVolume(limited)
+                    },
                     enabled = controller != null
                 )
             }
@@ -287,6 +330,13 @@ fun SonicHomeScreen(
 
                 item {
                     OutputPathCard()
+                }
+
+                item {
+                    AudioDiagnosticsCard(
+                        snapshot = diagnostics,
+                        onCopyDiagnostics = onCopyDiagnostics
+                    )
                 }
             }
         }
@@ -401,6 +451,75 @@ private fun TrackRow(
 }
 
 @Composable
+private fun AudioDiagnosticsCard(
+    snapshot: AudioDiagnosticsSnapshot,
+    onCopyDiagnostics: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = PanelBackground)
+    ) {
+        Column(
+            modifier = Modifier.padding(17.dp),
+            verticalArrangement = Arrangement.spacedBy(9.dp)
+        ) {
+            Text(
+                text = "HARDWARE TEST REPORT",
+                color = AccentMint,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.5.sp
+            )
+            DiagnosticRow("USB target", snapshot.preferredUsbDevice)
+            DiagnosticRow("Decoded PCM", snapshot.sourcePcmFormat)
+            DiagnosticRow("Output config", snapshot.configuredOutput)
+            DiagnosticRow("AudioOutput", snapshot.runtimeOutput)
+            DiagnosticRow("Mixer", snapshot.mixerPreference)
+            DiagnosticRow("Active route", snapshot.activeRoute)
+            Button(
+                onClick = onCopyDiagnostics,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = AccentMint,
+                    contentColor = Color(0xFF09251E)
+                ),
+                contentPadding = PaddingValues(horizontal = 15.dp, vertical = 9.dp)
+            ) {
+                Text("Copy diagnostic report", fontWeight = FontWeight.SemiBold)
+            }
+            Text(
+                text = "Bit-perfect is not verified. The report separates Android API observations from the actual USB/DAC signal path.",
+                color = MutedText,
+                fontSize = 11.sp,
+                lineHeight = 16.sp
+            )
+        }
+    }
+}
+
+@Composable
+private fun DiagnosticRow(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.Top
+    ) {
+        Text(
+            text = label,
+            color = MutedText,
+            fontSize = 11.sp,
+            modifier = Modifier.width(86.dp)
+        )
+        Text(
+            text = value,
+            color = MainText,
+            fontSize = 11.sp,
+            lineHeight = 16.sp,
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+@Composable
 private fun OutputPathCard() {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -425,7 +544,7 @@ private fun OutputPathCard() {
                 fontWeight = FontWeight.SemiBold
             )
             Text(
-                text = "Phone speakers, Bluetooth and connected USB DACs use the route selected by Android in this first build. A separate direct-USB engine and verified bit-perfect mode are not implemented yet.",
+                text = "USB sinks are selected as the preferred Android AudioTrack route when detected. Playback still uses Android AudioTrack/HAL; direct UAC transport and end-to-end bit-perfect verification are not implemented.",
                 color = MutedText,
                 fontSize = 12.sp,
                 lineHeight = 18.sp
@@ -466,6 +585,8 @@ private fun NowPlayingBar(
     onTogglePlayback: () -> Unit,
     onPrevious: () -> Unit,
     onNext: () -> Unit,
+    volume: Float,
+    onVolumeChanged: (Float) -> Unit,
     enabled: Boolean
 ) {
     Card(
@@ -520,6 +641,38 @@ private fun NowPlayingBar(
                 Spacer(Modifier.weight(1f))
                 Text(PlaybackTextFormatter.formatTime(durationMs), color = MutedText, fontSize = 10.sp)
             }
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "APP VOLUME",
+                    color = MutedText,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.width(78.dp)
+                )
+                Slider(
+                    value = volume.coerceIn(0f, MAX_TEST_VOLUME),
+                    onValueChange = onVolumeChanged,
+                    valueRange = 0f..MAX_TEST_VOLUME,
+                    enabled = enabled,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    "${(volume * 100f).toInt()}%",
+                    color = MainText,
+                    fontSize = 11.sp,
+                    modifier = Modifier.width(38.dp),
+                    textAlign = TextAlign.End
+                )
+            }
+            Text(
+                "Temporary test-build limit: 50% app gain. Start low.",
+                color = MutedText,
+                fontSize = 10.sp
+            )
         }
     }
 }

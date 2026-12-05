@@ -22,10 +22,10 @@ import java.util.concurrent.atomic.AtomicBoolean
  * Android reports an exact matching BIT_PERFECT mixer profile, requests that
  * mixer behavior for the created output.
  *
- * This provider is now used by Sonic's custom PCM sink, which bypasses
- * DefaultAudioSink's 20 ms startup volume ramp. Android AudioTrack/HAL/USB/DAC
- * processing is still not proven to preserve samples, so mixer preference
- * readback must never be presented as end-to-end bit-perfect verification.
+ * The provider is used by Media3's standard DefaultAudioSink. USB routing and
+ * mixer-preference observations are recorded, but Android AudioTrack/HAL/USB/DAC
+ * processing is not proven to preserve samples. Mixer readback is not an
+ * end-to-end bit-perfect guarantee.
  */
 @OptIn(UnstableApi::class)
 @TargetApi(34)
@@ -39,15 +39,36 @@ class AndroidPreferredMixerMedia3OutputProvider(
         appContext.getSystemService(AudioManager::class.java)
     ) { "AudioManager is unavailable." }
 
-    override fun getFormatSupport(formatConfig: FormatConfig): AudioOutputProvider.FormatSupport =
-        super.getFormatSupport(withPreferredUsbDevice(formatConfig))
+    override fun getFormatSupport(formatConfig: FormatConfig): AudioOutputProvider.FormatSupport {
+        AudioDiagnosticsStore.recordDecodedFormat(formatConfig.format)
+        return super.getFormatSupport(withPreferredUsbDevice(formatConfig))
+    }
 
-    override fun getOutputConfig(formatConfig: FormatConfig): OutputConfig =
-        super.getOutputConfig(withPreferredUsbDevice(formatConfig))
+    override fun getOutputConfig(formatConfig: FormatConfig): OutputConfig {
+        AudioDiagnosticsStore.recordDecodedFormat(formatConfig.format)
+        return super.getOutputConfig(withPreferredUsbDevice(formatConfig))
+    }
 
     override fun getAudioOutput(config: OutputConfig): AudioOutput {
         val device = connectedPreferredUsbDevice()
-            ?: return super.getAudioOutput(config)
+        if (device == null) {
+            AudioDiagnosticsStore.recordOutputSelection(
+                config = config,
+                device = null,
+                routingStatus = "No preferred USB target selected; Media3 AudioTrack default routing is used.",
+                mixerStatus = "Not requested because no preferred USB target was selected."
+            )
+            return super.getAudioOutput(config).also {
+                AudioDiagnosticsStore.recordAudioOutputCreated(it)
+            }
+        }
+
+        val mixerProfiles = if (Build.VERSION.SDK_INT >= 34) {
+            runCatching { audioManager.getSupportedMixerAttributes(device) }.getOrNull()
+        } else {
+            null
+        }
+        AudioDiagnosticsStore.recordMixerProfiles(device, mixerProfiles)
 
         val output = if (
             Build.VERSION.SDK_INT >= 34 &&
@@ -56,7 +77,15 @@ class AndroidPreferredMixerMedia3OutputProvider(
         ) {
             createOutputWithPreferredMixer(config, device)
         } else {
-            createOutputRoutedToUsb(config, device)
+            createOutputRoutedToUsb(
+                config,
+                device,
+                mixerStatus = if (Build.VERSION.SDK_INT < 34) {
+                    "Not available: Android preferred mixer attributes require API 34 or later."
+                } else {
+                    "Not requested for offload or tunneling output."
+                }
+            )
         }
         return output
     }
@@ -72,21 +101,33 @@ class AndroidPreferredMixerMedia3OutputProvider(
                 .setChannelMask(config.channelMask)
                 .setEncoding(config.encoding)
                 .build()
-        }.getOrNull() ?: return createOutputRoutedToUsb(config, device)
+        }.getOrNull() ?: return createOutputRoutedToUsb(
+            config,
+            device,
+            mixerStatus = "Could not construct the requested Android AudioFormat; BIT_PERFECT profile matching was not attempted."
+        )
 
         val supportedProfile = runCatching {
             audioManager.getSupportedMixerAttributes(device).firstOrNull { profile ->
                 profile.mixerBehavior == AudioMixerAttributes.MIXER_BEHAVIOR_BIT_PERFECT &&
                     sameAudioFormat(profile.format, requestedFormat)
             }
-        }.getOrNull() ?: return createOutputRoutedToUsb(config, device)
+        }.getOrNull() ?: return createOutputRoutedToUsb(
+            config,
+            device,
+            mixerStatus = "No exact matching Android BIT_PERFECT mixer profile was reported for the requested PCM format."
+        )
 
         val lease = PreferredMixerPreferenceLeases.acquire(
             audioManager = audioManager,
             attributes = attributes,
             device = device,
             requested = supportedProfile
-        ) ?: return createOutputRoutedToUsb(config, device)
+        ) ?: return createOutputRoutedToUsb(
+            config,
+            device,
+            mixerStatus = "A matching BIT_PERFECT profile was found, but set/readback was not confirmed or another active output held the preference lease."
+        )
 
         val output = try {
             super.getAudioOutput(config).also { it.setPreferredDevice(device) }
@@ -94,6 +135,15 @@ class AndroidPreferredMixerMedia3OutputProvider(
             lease.close()
             throw failure
         }
+
+        AudioDiagnosticsStore.recordOutputSelection(
+            config = config,
+            device = device,
+            routingStatus = "AudioTrack preferred USB route was requested; active route is queried from the live AudioTrack while it is playing.",
+            mixerStatus = "Android AudioManager accepted the BIT_PERFECT preference and immediate getPreferredMixerAttributes() readback matched the requested profile. This is not USB-payload or DAC-side verification."
+        )
+
+        AudioDiagnosticsStore.recordAudioOutputCreated(output)
 
         return object : ForwardingAudioOutput(output) {
             private val released = AtomicBoolean(false)
@@ -104,6 +154,7 @@ class AndroidPreferredMixerMedia3OutputProvider(
                     super.release()
                 } finally {
                     lease.close()
+                    AudioDiagnosticsStore.recordAudioOutputReleased()
                 }
             }
         }
@@ -111,9 +162,17 @@ class AndroidPreferredMixerMedia3OutputProvider(
 
     private fun createOutputRoutedToUsb(
         config: OutputConfig,
-        device: AudioDeviceInfo
+        device: AudioDeviceInfo,
+        mixerStatus: String
     ): AudioOutput = super.getAudioOutput(config).also {
         it.setPreferredDevice(device)
+        AudioDiagnosticsStore.recordOutputSelection(
+            config = config,
+            device = device,
+            routingStatus = "AudioTrack preferred USB route was requested; active route is queried from the live AudioTrack while it is playing.",
+            mixerStatus = mixerStatus
+        )
+        AudioDiagnosticsStore.recordAudioOutputCreated(it)
     }
 
     private fun withPreferredUsbDevice(config: FormatConfig): FormatConfig {

@@ -1,5 +1,7 @@
 package dev.bicky.sonicplayer
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Intent
 import android.os.Handler
@@ -14,6 +16,8 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import dev.bicky.sonicplayer.library.LocalAudioTrack
 import dev.bicky.sonicplayer.library.LocalTrackStore
+import dev.bicky.sonicplayer.audio.output.AudioDiagnosticsFormatter
+import dev.bicky.sonicplayer.audio.output.AudioDiagnosticsStore
 import dev.bicky.sonicplayer.playback.PlaybackService
 import com.google.common.util.concurrent.ListenableFuture
 import java.util.concurrent.Executor
@@ -62,7 +66,8 @@ class MainActivity : ComponentActivity() {
                     onPlayTrack = ::playTrack,
                     onTogglePlayback = ::togglePlayback,
                     onPrevious = ::playPrevious,
-                    onNext = ::playNext
+                    onNext = ::playNext,
+                    onCopyDiagnostics = ::copyAudioDiagnostics
                 )
             }
         }
@@ -101,6 +106,17 @@ class MainActivity : ComponentActivity() {
                 null
             }
         }, mainExecutor)
+    }
+
+    private fun copyAudioDiagnostics() {
+        val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(
+            ClipData.newPlainText(
+                "Sonic audio diagnostics",
+                AudioDiagnosticsFormatter.format(AudioDiagnosticsStore.snapshot)
+            )
+        )
+        screenMessageState.value = "Audio diagnostics copied to clipboard."
     }
 
     private fun chooseAudioFiles() {

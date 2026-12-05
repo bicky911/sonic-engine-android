@@ -12,9 +12,15 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import dev.bicky.sonicplayer.audio.output.AndroidPreferredMixerMedia3OutputProvider
+import dev.bicky.sonicplayer.audio.output.AudioDiagnosticsStore
 
 @OptIn(UnstableApi::class)
 class PlaybackService : MediaSessionService() {
+    companion object {
+        // Conservative app-level starting gain while USB output behavior is being validated.
+        const val INITIAL_TEST_VOLUME = 0.08f
+    }
+
     private var player: ExoPlayer? = null
     private var mediaSession: MediaSession? = null
     private var preferredUsbDeviceId: Int? = null
@@ -33,6 +39,10 @@ class PlaybackService : MediaSessionService() {
 
         val preferredUsbDevice = findPreferredUsbOutput(manager)
         preferredUsbDeviceId = preferredUsbDevice?.id
+        AudioDiagnosticsStore.recordUsbSelection(
+            preferredUsbDevice,
+            "USB output inventory checked when playback service started."
+        )
 
         val outputProvider = AndroidPreferredMixerMedia3OutputProvider(this) {
             preferredUsbDeviceId
@@ -48,6 +58,8 @@ class PlaybackService : MediaSessionService() {
             .build()
             .apply {
                 setAudioAttributes(audioAttributes, true)
+                setVolume(INITIAL_TEST_VOLUME)
+                AudioDiagnosticsStore.recordPlayerVolume(INITIAL_TEST_VOLUME)
                 setHandleAudioBecomingNoisy(true)
                 setPreferredAudioDevice(preferredUsbDevice)
             }
@@ -95,14 +107,16 @@ class PlaybackService : MediaSessionService() {
 
     private fun refreshPreferredUsbOutput(manager: AudioManager) {
         val preferredUsbDevice = findPreferredUsbOutput(manager)
+        AudioDiagnosticsStore.recordUsbSelection(
+            preferredUsbDevice,
+            "USB output inventory refreshed after an Android audio-device callback."
+        )
         val nextId = preferredUsbDevice?.id
         if (nextId == preferredUsbDeviceId) return
 
         preferredUsbDeviceId = nextId
-        // The custom sink reroutes the existing AudioOutput without flushing
-        // queued PCM. The new device's mixer preference is not considered
-        // verified for this already-running output; that remains UNKNOWN until
-        // a new AudioOutput is created and its preference is observed.
+        // Ask ExoPlayer to prefer the newly discovered USB output.
+        // A preferred route is a request, not proof of the active route.
         player?.setPreferredAudioDevice(preferredUsbDevice)
     }
 

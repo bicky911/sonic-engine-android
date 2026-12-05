@@ -6,6 +6,7 @@ on:
       - feat/android-usb-capability-probe
       - feat/player-foundation
       - feat/output-core-contract
+      - feat/on-device-audio-diagnostics
   pull_request:
     branches:
       - main
