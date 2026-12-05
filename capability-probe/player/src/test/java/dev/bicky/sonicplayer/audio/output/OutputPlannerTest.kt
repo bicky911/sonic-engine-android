@@ -37,14 +37,14 @@ class OutputPlannerTest {
                             level = CapabilityEvidenceLevel.DECLARED,
                             description = "Fixture profile used by unit test"
                         )
-                    )
+                    ),
+                    samplePathGuarantee = samplePathGuarantee
                 )
             )
         } else {
             emptyList()
         },
-        routeId = "test-route",
-        samplePathGuarantee = samplePathGuarantee
+        routeId = "test-route"
     )
 
     @Test
