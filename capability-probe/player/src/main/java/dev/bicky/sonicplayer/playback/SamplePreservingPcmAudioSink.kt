@@ -8,6 +8,7 @@ import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackParameters
+import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.util.Clock
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
@@ -15,35 +16,53 @@ import androidx.media3.exoplayer.analytics.PlayerId
 import androidx.media3.exoplayer.audio.AudioOutput
 import androidx.media3.exoplayer.audio.AudioOutputProvider
 import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.TrimmingAudioProcessor
+import dev.bicky.sonicplayer.audio.output.ProcessingInventoryStatus
+import dev.bicky.sonicplayer.audio.output.SampleProcessingOperation
+import dev.bicky.sonicplayer.audio.output.SampleProcessingState
+import dev.bicky.sonicplayer.audio.output.SampleProcessingStep
+import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import kotlin.math.abs
 
 /**
- * PCM-only sink that forwards decoder output directly to Media3's AudioOutput.
+ * PCM-only Media3 sink.
  *
- * Unlike DefaultAudioSink, this class has no AudioProcessor chain and does not
- * apply DefaultAudioSink's 20 ms PCM startup volume ramp. AudioOutput still
- * owns platform AudioTrack creation, routing, timestamps and buffer tracking.
+ * Decoded PCM is passed through Media3's metadata trimmer and then directly to
+ * AudioOutput.write(). There is no DefaultAudioSink AudioProcessor chain and no
+ * DefaultAudioSink 20 ms startup volume ramp.
  *
- * This is a sample-preserving application-side write path, not proof of
- * end-to-end bit-perfect output. Android/HAL/USB/DAC behavior remains outside
- * this class. Encoder delay/padding trimming is deliberately not implemented
- * yet; formats carrying that metadata must remain ineligible for a gapless or
- * end-to-end bit-perfect claim.
+ * Encoder delay/padding is removed in whole PCM frames by Media3's
+ * TrimmingAudioProcessor. Pending configurations are drained before the next
+ * stream is activated, allowing compatible AudioOutput instances to be reused
+ * across track boundaries.
  *
- * The sink intentionally rejects encoded passthrough, offload, tunneling and
- * PCM channel remapping. ExoPlayer must decode compressed media to PCM first.
+ * Android AudioTrack/HAL/USB/DAC processing remains outside this class's
+ * verification boundary, so the processing inventory remains INCOMPLETE.
+ *
+ * Encoded passthrough, offload, tunneling and channel remapping are rejected.
  */
 @OptIn(UnstableApi::class)
 class SamplePreservingPcmAudioSink(
     outputProvider: AudioOutputProvider
 ) : AudioSink {
 
+    private data class SinkConfiguration(
+        val format: Format,
+        val formatConfig: AudioOutputProvider.FormatConfig,
+        val outputConfig: AudioOutputProvider.OutputConfig
+    )
+
     private var audioOutputProvider: AudioOutputProvider = outputProvider
     private var audioSinkListener: AudioSink.Listener? = null
     private var audioOutput: AudioOutput? = null
     private var audioOutputConfig: AudioOutputProvider.OutputConfig? = null
-    private var configuredFormat: Format? = null
+
+    private var activeConfiguration: SinkConfiguration? = null
+    private var pendingConfiguration: SinkConfiguration? = null
+    private var pendingConfigurationEndQueued = false
+
+    private val trimmingProcessor = TrimmingAudioProcessor()
+    private var processorConfigured = false
 
     private var audioAttributes: AudioAttributes = AudioAttributes.Builder().build()
     private var audioSessionId: Int = C.AUDIO_SESSION_ID_UNSET
@@ -52,61 +71,60 @@ class SamplePreservingPcmAudioSink(
     private var outputStreamOffsetUs: Long = 0L
     private var preferredBufferSize: Int = C.LENGTH_UNSET
 
-    private var auxEffectInfo: AuxEffectInfo? = null
-    private var volume: Float = 1f
-    private var playbackParameters: PlaybackParameters = PlaybackParameters.DEFAULT
-    private var skipSilenceRequested: Boolean = false
-    private var tunnelingEnabled: Boolean = false
-    private var playWhenReady: Boolean = false
-    private var endOfStream: Boolean = false
-    private var discontinuityPending: Boolean = false
+    private var auxEffectInfo = AuxEffectInfo(AuxEffectInfo.NO_AUX_EFFECT_ID, 0f)
+    private var volume = 1f
+    private var playbackParameters = PlaybackParameters.DEFAULT
+    private var playerId: PlayerId? = null
+    private var skipSilenceRequested = false
+    private var tunnelingEnabled = false
+    private var playWhenReady = false
 
-    private var activeInputBuffer: java.nio.ByteBuffer? = null
-    private var activeInputPresentationTimeUs: Long = C.TIME_UNSET
-    private var activeInputFrameCount: Long = 0L
-    private var lastInputEndTimeUs: Long = C.TIME_UNSET
-    private var writtenDurationUs: Long = 0L
-    private var lastFeedTimeMs: Long = 0L
+    private var inputBuffer: ByteBuffer? = null
+    private var outputBuffer: ByteBuffer = AudioProcessor.EMPTY_BUFFER
+    private var outputBufferFrames = 0L
+    private var outputBufferPresentationTimeUs = C.TIME_UNSET
+
+    private var streamStarted = false
+    private var streamStartPresentationTimeUs = C.TIME_UNSET
+    private var streamOutputFrames = 0L
+    private var seekStartDetectionPending = false
+    private var discontinuityPending = false
+
+    /** Cumulative frames written to the current AudioOutput since its creation. */
+    private var writtenFrames = 0L
+    private var outputMediaTimeBaseUs = C.TIME_UNSET
+    private var lastFeedTimeMs = 0L
+    private var endOfStreamRequested = false
+    private var endOfStreamHandled = false
 
     private val outputListener = object : AudioOutput.Listener {
         override fun onPositionAdvancing(playoutStartSystemTimeMs: Long) {
             audioSinkListener?.onPositionAdvancing(playoutStartSystemTimeMs)
         }
 
-        override fun onOffloadDataRequest() {
-            // Offload is disabled for this PCM-only sink.
-        }
-
-        override fun onOffloadPresentationEnded() {
-            // Offload is disabled for this PCM-only sink.
-        }
+        override fun onOffloadDataRequest() = Unit
+        override fun onOffloadPresentationEnded() = Unit
 
         override fun onUnderrun() {
             val output = audioOutput ?: return
             val sampleRate = output.sampleRate
-            val frameCount = output.bufferSizeInFrames
-            val bytesPerFrame = configuredFormat?.let(::bytesPerFrame) ?: 0
-            val bufferBytes = if (bytesPerFrame > 0) {
-                (frameCount * bytesPerFrame).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            val frames = output.bufferSizeInFrames
+            val bytesPerFrame = activeConfiguration?.let { bytesPerFrame(it.format) } ?: 0
+            val bytes = if (bytesPerFrame > 0) {
+                (frames * bytesPerFrame).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
             } else {
                 0
             }
-            val bufferDurationMs = if (sampleRate > 0) {
-                frameCount * 1_000L / sampleRate
-            } else {
-                C.TIME_UNSET
-            }
+            val durationMs = if (sampleRate > 0) frames * 1_000L / sampleRate else C.TIME_UNSET
             val elapsed = if (lastFeedTimeMs == 0L) {
                 0L
             } else {
                 (System.currentTimeMillis() - lastFeedTimeMs).coerceAtLeast(0L)
             }
-            audioSinkListener?.onUnderrun(bufferBytes, bufferDurationMs, elapsed)
+            audioSinkListener?.onUnderrun(bytes, durationMs, elapsed)
         }
 
-        override fun onReleased() {
-            // Output lifetime is managed synchronously by this sink.
-        }
+        override fun onReleased() = Unit
     }
 
     override fun setListener(listener: AudioSink.Listener) {
@@ -129,7 +147,6 @@ class SamplePreservingPcmAudioSink(
         if (tunnelingEnabled || !isDirectPcmFormat(format)) {
             return AudioSink.SINK_FORMAT_UNSUPPORTED
         }
-
         return runCatching {
             val support = audioOutputProvider.getFormatSupport(buildFormatConfig(format))
             if (support.supportLevel == AudioOutputProvider.FORMAT_SUPPORTED_DIRECTLY) {
@@ -142,12 +159,12 @@ class SamplePreservingPcmAudioSink(
 
     override fun getCurrentPositionUs(sourceEnded: Boolean): Long {
         val output = audioOutput ?: return AudioSink.CURRENT_POSITION_NOT_SET
-        val positionUs = output.positionUs
-        return if (positionUs == C.TIME_UNSET) {
-            AudioSink.CURRENT_POSITION_NOT_SET
-        } else {
-            positionUs.coerceAtLeast(0L)
+        val base = outputMediaTimeBaseUs
+        val position = output.positionUs
+        if (base == C.TIME_UNSET || position == C.TIME_UNSET) {
+            return AudioSink.CURRENT_POSITION_NOT_SET
         }
+        return safeAdd(base, position.coerceAtLeast(0L))
     }
 
     override fun configure(audioSinkConfig: AudioSink.AudioSinkConfig) {
@@ -165,13 +182,63 @@ class SamplePreservingPcmAudioSink(
             )
         }
 
+        val endTrimBytes = format.encoderPadding.coerceAtLeast(0).toLong() * bytesPerFrame(format)
+        if (endTrimBytes > MAX_TRIM_BUFFER_BYTES) {
+            throw AudioSink.ConfigurationException(
+                "Encoder padding metadata exceeds the safe trim-buffer limit.",
+                format
+            )
+        }
+
         preferredBufferSize = audioSinkConfig.preferredBufferSizeOverride
             .takeIf { it > 0 } ?: C.LENGTH_UNSET
 
-        if (configuredFormat != format) {
-            releaseOutput()
-            configuredFormat = format
-            resetStreamState()
+        val formatConfig = buildFormatConfig(format)
+        val support = try {
+            audioOutputProvider.getFormatSupport(formatConfig)
+        } catch (failure: RuntimeException) {
+            throw AudioSink.ConfigurationException(
+                "Unable to query PCM output support: ${failure.message}",
+                format
+            )
+        }
+        if (support.supportLevel != AudioOutputProvider.FORMAT_SUPPORTED_DIRECTLY) {
+            throw AudioSink.ConfigurationException(
+                "The selected output does not advertise direct support for this PCM format.",
+                format
+            )
+        }
+
+        val outputConfig = try {
+            audioOutputProvider.getOutputConfig(formatConfig)
+        } catch (failure: AudioOutputProvider.ConfigurationException) {
+            throw AudioSink.ConfigurationException(
+                failure.message ?: "PCM output configuration failed.",
+                format
+            )
+        }
+        validateExactOutputFormat(format, outputConfig)
+
+        configureTrimmer(
+            format,
+            startTrimFrames = format.encoderDelay.coerceAtLeast(0),
+            endTrimFrames = format.encoderPadding.coerceAtLeast(0)
+        )
+
+        val next = SinkConfiguration(format, formatConfig, outputConfig)
+        if (activeConfiguration == null || !streamStarted) {
+            activeConfiguration = next
+            pendingConfiguration = null
+            pendingConfigurationEndQueued = false
+            trimmingProcessor.flush()
+            processorConfigured = true
+            resetStreamTiming()
+        } else {
+            // TrimmingAudioProcessor keeps the old active format until flush().
+            // Its reconfiguration-pending state lets queueEndOfStream() discard
+            // the old stream's encoder padding before the new format is activated.
+            pendingConfiguration = next
+            pendingConfigurationEndQueued = false
         }
     }
 
@@ -185,84 +252,132 @@ class SamplePreservingPcmAudioSink(
     }
 
     override fun handleBuffer(
-        buffer: java.nio.ByteBuffer,
+        buffer: ByteBuffer,
         presentationTimeUs: Long,
         encodedAccessUnitCount: Int
     ): Boolean {
-        val format = configuredFormat
-            ?: throw AudioSink.WriteException(AudioTrack.ERROR_INVALID_OPERATION, Format.Builder().build(), false)
+        val initialConfiguration = activeConfiguration
+            ?: throw AudioSink.WriteException(
+                AudioTrack.ERROR_INVALID_OPERATION,
+                EMPTY_FORMAT,
+                false
+            )
 
         if (encodedAccessUnitCount != 1) {
-            throw AudioSink.WriteException(AudioTrack.ERROR_BAD_VALUE, format, false)
+            throw AudioSink.WriteException(
+                AudioTrack.ERROR_BAD_VALUE,
+                initialConfiguration.format,
+                false
+            )
         }
         if (!buffer.isDirect) {
-            throw AudioSink.WriteException(AudioTrack.ERROR_BAD_VALUE, format, false)
+            throw AudioSink.WriteException(
+                AudioTrack.ERROR_BAD_VALUE,
+                initialConfiguration.format,
+                false
+            )
         }
         if (buffer.remaining() == 0) return true
 
-        val bytesPerFrame = bytesPerFrame(format)
-        if (bytesPerFrame <= 0 || buffer.remaining() % bytesPerFrame != 0) {
-            throw AudioSink.WriteException(AudioTrack.ERROR_BAD_VALUE, format, false)
+        if (pendingConfiguration != null && !drainPendingConfiguration()) {
+            return false
         }
 
-        val output = ensureOutput(format)
-        buffer.order(ByteOrder.nativeOrder())
+        if (!drainProcessorOutput()) {
+            return false
+        }
 
-        val isRetry = activeInputBuffer === buffer
-        val adjustedPresentationTimeUs = if (isRetry) {
-            activeInputPresentationTimeUs
-        } else {
-            val nextPts = safeAdd(presentationTimeUs, outputStreamOffsetUs)
-            if (discontinuityPending ||
-                (lastInputEndTimeUs != C.TIME_UNSET &&
-                    abs(nextPts - lastInputEndTimeUs) > DISCONTINUITY_TOLERANCE_US)
-            ) {
-                audioSinkListener?.onPositionDiscontinuity()
-            }
+        if (discontinuityPending && inputBuffer == null) {
+            // Keep output already generated for the old position. Drop the
+            // processor's held tail before accepting samples at the new PTS.
+            trimmingProcessor.flush()
+            resetStreamTiming()
+            seekStartDetectionPending = true
             discontinuityPending = false
-            activeInputBuffer = buffer
-            activeInputPresentationTimeUs = nextPts
-            activeInputFrameCount = buffer.remaining().toLong() / bytesPerFrame
-            nextPts
         }
 
-        val totalDurationUs = activeInputFrameCount * 1_000_000L / format.sampleRate
-        lastFeedTimeMs = System.currentTimeMillis()
+        val configuration = activeConfiguration
+            ?: throw AudioSink.WriteException(
+                AudioTrack.ERROR_INVALID_OPERATION,
+                EMPTY_FORMAT,
+                false
+            )
 
-        val fullyHandled = try {
-            output.write(buffer, 1, adjustedPresentationTimeUs)
-        } catch (failure: AudioOutput.WriteException) {
-            activeInputBuffer = null
-            throw AudioSink.WriteException(failure.errorCode, format, failure.isRecoverable)
+        if (inputBuffer == null) {
+            if (!streamStarted) {
+                prepareStreamTiming(configuration.format, presentationTimeUs)
+            }
+            inputBuffer = buffer
+        } else {
+            check(inputBuffer === buffer) {
+                "A partially consumed PCM input buffer must be retried unchanged."
+            }
         }
 
-        if (fullyHandled) {
-            lastInputEndTimeUs = safeAdd(adjustedPresentationTimeUs, totalDurationUs)
-            writtenDurationUs = safeAdd(writtenDurationUs, totalDurationUs)
-            activeInputBuffer = null
-            activeInputPresentationTimeUs = C.TIME_UNSET
-            activeInputFrameCount = 0L
-        } else if (buffer.position() > buffer.limit()) {
-            throw AudioSink.WriteException(AudioTrack.ERROR_BAD_VALUE, format, false)
-        }
+        buffer.order(ByteOrder.nativeOrder())
+        trimmingProcessor.queueInput(buffer)
 
-        return fullyHandled
+        val fullyConsumed = !buffer.hasRemaining()
+        drainProcessorOutput()
+
+        if (fullyConsumed) {
+            inputBuffer = null
+            return true
+        }
+        return false
     }
 
     override fun playToEndOfStream() {
-        endOfStream = true
-        if (activeInputBuffer == null) {
+        if (activeConfiguration == null) {
+            endOfStreamRequested = true
+            endOfStreamHandled = true
+            return
+        }
+
+        if (pendingConfiguration != null) {
+            if (!pendingConfigurationEndQueued) {
+                trimmingProcessor.queueEndOfStream()
+                pendingConfigurationEndQueued = true
+            }
+            if (!drainProcessorOutput()) return
+            if (trimmingProcessor.isEnded()) {
+                activatePendingConfiguration()
+            }
+            return
+        }
+
+        if (!endOfStreamRequested) {
+            val configuration = activeConfiguration ?: return
+            // Reconfiguration arms TrimmingAudioProcessor's metadata-aware
+            // end trim. queueEndOfStream then discards only the held padding.
+            configureTrimmer(
+                configuration.format,
+                startTrimFrames = 0,
+                endTrimFrames = configuration.format.encoderPadding.coerceAtLeast(0)
+            )
+            trimmingProcessor.queueEndOfStream()
+            endOfStreamRequested = true
+        }
+
+        if (!drainProcessorOutput()) return
+        if (trimmingProcessor.isEnded()) {
             audioOutput?.stop()
+            endOfStreamHandled = true
         }
     }
 
     override fun isEnded(): Boolean =
-        endOfStream && activeInputBuffer == null && !hasPendingData()
+        endOfStreamHandled && !hasPendingData() && !outputBuffer.hasRemaining()
 
     override fun hasPendingData(): Boolean {
         val output = audioOutput ?: return false
+        if (writtenFrames == 0L) return false
         val positionUs = output.positionUs
-        return positionUs != C.TIME_UNSET && positionUs < writtenDurationUs
+        if (positionUs == C.TIME_UNSET) return true
+        val sampleRate = output.sampleRate
+        if (sampleRate <= 0) return true
+        val playedFrames = positionUs.coerceAtLeast(0L) * sampleRate / C.MICROS_PER_SECOND
+        return playedFrames < writtenFrames
     }
 
     override fun setPlaybackParameters(playbackParameters: PlaybackParameters) {
@@ -274,30 +389,25 @@ class SamplePreservingPcmAudioSink(
         audioOutput?.playbackParameters ?: playbackParameters
 
     override fun setSkipSilenceEnabled(skipSilenceEnabled: Boolean) {
-        if (skipSilenceRequested != skipSilenceEnabled) {
-            skipSilenceRequested = skipSilenceEnabled
-            // This sink does not contain a silence-skipping processor.
-            audioSinkListener?.onSkipSilenceEnabledChanged(false)
-        }
+        skipSilenceRequested = skipSilenceEnabled
+        audioSinkListener?.onSkipSilenceEnabledChanged(false)
     }
 
     override fun getSkipSilenceEnabled(): Boolean = false
 
     override fun setAudioAttributes(audioAttributes: AudioAttributes) {
-        if (this.audioAttributes != audioAttributes) {
-            this.audioAttributes = audioAttributes
-            audioSessionId = C.AUDIO_SESSION_ID_UNSET
-            releaseOutput()
-        }
+        if (this.audioAttributes == audioAttributes) return
+        this.audioAttributes = audioAttributes
+        audioSessionId = C.AUDIO_SESSION_ID_UNSET
+        flush()
     }
 
     override fun getAudioAttributes(): AudioAttributes = audioAttributes
 
     override fun setAudioSessionId(audioSessionId: Int) {
-        if (this.audioSessionId != audioSessionId) {
-            this.audioSessionId = audioSessionId
-            releaseOutput()
-        }
+        if (this.audioSessionId == audioSessionId) return
+        this.audioSessionId = audioSessionId
+        flush()
     }
 
     override fun setAuxEffectInfo(auxEffectInfo: AuxEffectInfo) {
@@ -309,17 +419,15 @@ class SamplePreservingPcmAudioSink(
     }
 
     override fun setPreferredDevice(audioDeviceInfo: AudioDeviceInfo?) {
-        if (preferredDevice?.id != audioDeviceInfo?.id) {
-            preferredDevice = audioDeviceInfo
-            releaseOutput()
-        }
+        if (preferredDevice?.id == audioDeviceInfo?.id) return
+        preferredDevice = audioDeviceInfo
+        audioOutput?.setPreferredDevice(audioDeviceInfo)
     }
 
     override fun setVirtualDeviceId(virtualDeviceId: Int) {
-        if (this.virtualDeviceId != virtualDeviceId) {
-            this.virtualDeviceId = virtualDeviceId
-            releaseOutput()
-        }
+        if (this.virtualDeviceId == virtualDeviceId) return
+        this.virtualDeviceId = virtualDeviceId
+        flush()
     }
 
     override fun setOutputStreamOffsetUs(outputStreamOffsetUs: Long) {
@@ -330,26 +438,32 @@ class SamplePreservingPcmAudioSink(
         val output = audioOutput ?: return C.TIME_UNSET
         val sampleRate = output.sampleRate
         if (sampleRate <= 0) return C.TIME_UNSET
-        return output.bufferSizeInFrames * 1_000_000L / sampleRate
+        return output.bufferSizeInFrames * C.MICROS_PER_SECOND / sampleRate
     }
 
     override fun enableTunnelingV21() {
         tunnelingEnabled = true
-        releaseOutput()
+        flush()
     }
 
     override fun disableTunneling() {
-        if (tunnelingEnabled) {
-            tunnelingEnabled = false
-            audioSessionId = C.AUDIO_SESSION_ID_UNSET
-            releaseOutput()
-        }
+        if (!tunnelingEnabled) return
+        tunnelingEnabled = false
+        audioSessionId = C.AUDIO_SESSION_ID_UNSET
+        flush()
     }
 
     override fun setAudioOutputProvider(audioOutputProvider: AudioOutputProvider) {
-        if (this.audioOutputProvider !== audioOutputProvider) {
-            releaseOutput()
-            this.audioOutputProvider = audioOutputProvider
+        if (this.audioOutputProvider === audioOutputProvider) return
+        val currentFormat = activeConfiguration?.format
+        releaseOutput()
+        this.audioOutputProvider.release()
+        this.audioOutputProvider = audioOutputProvider
+        if (currentFormat != null) {
+            activeConfiguration = null
+            pendingConfiguration = null
+            processorConfigured = false
+            configure(AudioSink.AudioSinkConfig.Builder(currentFormat).build())
         }
     }
 
@@ -364,14 +478,33 @@ class SamplePreservingPcmAudioSink(
     }
 
     override fun flush() {
-        audioOutput?.flush()
-        resetStreamState()
+        releaseOutput()
+        if (pendingConfiguration != null) {
+            activeConfiguration = pendingConfiguration
+            pendingConfiguration = null
+        }
+        if (processorConfigured) {
+            trimmingProcessor.flush()
+        }
+        inputBuffer = null
+        outputBuffer = AudioProcessor.EMPTY_BUFFER
+        outputBufferFrames = 0L
+        outputBufferPresentationTimeUs = C.TIME_UNSET
+        pendingConfigurationEndQueued = false
+        endOfStreamRequested = false
+        endOfStreamHandled = false
+        seekStartDetectionPending = activeConfiguration != null
+        discontinuityPending = false
+        resetStreamTiming()
     }
 
     override fun reset() {
-        releaseOutput()
-        configuredFormat = null
-        resetStreamState()
+        flush()
+        trimmingProcessor.reset()
+        processorConfigured = false
+        activeConfiguration = null
+        pendingConfiguration = null
+        preferredBufferSize = C.LENGTH_UNSET
     }
 
     override fun release() {
@@ -379,74 +512,60 @@ class SamplePreservingPcmAudioSink(
         audioOutputProvider.release()
     }
 
-    private fun ensureOutput(format: Format): AudioOutput {
-        audioOutput?.let { return it }
+    /**
+     * Returns an application-visible processing audit. It is intentionally
+     * incomplete because AudioTrack/HAL processing is not fully inspectable.
+     */
+    fun processingSnapshot(): List<SampleProcessingStep> {
+        val exactOutput = activeConfiguration?.let {
+            audioOutputConfigMatches(it.format, it.outputConfig)
+        } == true
 
-        val formatConfig = buildFormatConfig(format)
-        val support = audioOutputProvider.getFormatSupport(formatConfig)
-        if (support.supportLevel != AudioOutputProvider.FORMAT_SUPPORTED_DIRECTLY) {
-            throw AudioSink.InitializationException(
-                "The selected AudioOutputProvider cannot handle this PCM format directly.",
-                AudioTrack.STATE_UNINITIALIZED,
-                format,
-                false,
-                null
-            )
-        }
-
-        val outputConfig = try {
-            audioOutputProvider.getOutputConfig(formatConfig)
-        } catch (failure: AudioOutputProvider.ConfigurationException) {
-            throw AudioSink.InitializationException(
-                "Unable to configure the PCM AudioOutput.",
-                AudioTrack.STATE_UNINITIALIZED,
-                format,
-                false,
-                failure
-            )
-        }
-
-        val output = try {
-            audioOutputProvider.getAudioOutput(outputConfig)
-        } catch (failure: AudioOutputProvider.InitializationException) {
-            throw AudioSink.InitializationException(
-                "Unable to initialize the PCM AudioOutput.",
-                AudioTrack.STATE_UNINITIALIZED,
-                format,
-                false,
-                failure
-            )
-        }
-
-        audioOutputConfig = outputConfig
-        audioOutput = output
-        output.addListener(outputListener)
-        audioSinkListener?.onAudioTrackInitialized(
-            AudioSink.AudioTrackConfig(
-                outputConfig.encoding,
-                outputConfig.sampleRate,
-                outputConfig.channelMask,
-                outputConfig.isTunneling,
-                outputConfig.isOffload,
-                outputConfig.bufferSize
+        return listOf(
+            step(
+                SampleProcessingOperation.SOFTWARE_VOLUME,
+                if (volume == 1f) SampleProcessingState.NOT_APPLIED
+                else SampleProcessingState.APPLIED
+            ),
+            step(SampleProcessingOperation.EQUALIZER, SampleProcessingState.NOT_APPLIED),
+            step(
+                SampleProcessingOperation.DSP,
+                if (auxEffectInfo.effectId == AuxEffectInfo.NO_AUX_EFFECT_ID) {
+                    SampleProcessingState.NOT_APPLIED
+                } else {
+                    SampleProcessingState.APPLIED
+                }
+            ),
+            step(SampleProcessingOperation.SAMPLE_RATE_CONVERSION, SampleProcessingState.UNKNOWN),
+            step(
+                SampleProcessingOperation.SAMPLE_FORMAT_CONVERSION,
+                if (exactOutput) SampleProcessingState.NOT_APPLIED
+                else SampleProcessingState.UNKNOWN
+            ),
+            step(SampleProcessingOperation.CHANNEL_REMAP, SampleProcessingState.NOT_APPLIED),
+            step(SampleProcessingOperation.DITHER, SampleProcessingState.UNKNOWN),
+            step(SampleProcessingOperation.DYNAMIC_RANGE_COMPRESSION, SampleProcessingState.UNKNOWN),
+            step(SampleProcessingOperation.LIMITER, SampleProcessingState.UNKNOWN),
+            step(SampleProcessingOperation.CROSSFADE, SampleProcessingState.NOT_APPLIED),
+            step(SampleProcessingOperation.MEDIA3_STARTUP_VOLUME_RAMP, SampleProcessingState.NOT_APPLIED),
+            step(
+                SampleProcessingOperation.OTHER,
+                if (playbackParameters != PlaybackParameters.DEFAULT) {
+                    SampleProcessingState.APPLIED
+                } else {
+                    SampleProcessingState.UNKNOWN
+                }
             )
         )
-        output.setVolume(volume)
-        output.setPlaybackParameters(playbackParameters)
-        playerId?.let(output::setPlayerId)
-        auxEffectInfo?.let {
-            output.attachAuxEffect(it.effectId)
-            output.setAuxEffectSendLevel(it.sendLevel)
-        }
-        if (playWhenReady) output.play()
-        val sessionId = output.audioSessionId
-        if (sessionId != C.AUDIO_SESSION_ID_UNSET) {
-            audioSinkListener?.onAudioSessionIdChanged(sessionId)
-        }
-        return output
     }
 
-    private var playerId: PlayerId? = null
+    fun processingInventoryStatus(): ProcessingInventoryStatus =
+        ProcessingInventoryStatus.INCOMPLETE
+
+    private fun step(
+        operation: SampleProcessingOperation,
+        state: SampleProcessingState
+    ) = SampleProcessingStep(operation, state)
 
     private fun buildFormatConfig(format: Format): AudioOutputProvider.FormatConfig {
         val builder = AudioOutputProvider.FormatConfig.Builder(format)
@@ -465,37 +584,253 @@ class SamplePreservingPcmAudioSink(
         return builder.build()
     }
 
+    private fun configureTrimmer(
+        format: Format,
+        startTrimFrames: Int,
+        endTrimFrames: Int
+    ) {
+        trimmingProcessor.setTrimFrameCount(startTrimFrames, endTrimFrames)
+        try {
+            trimmingProcessor.configure(AudioProcessor.AudioFormat(format))
+        } catch (failure: AudioProcessor.UnhandledAudioFormatException) {
+            throw AudioSink.ConfigurationException(
+                "Encoder delay/padding cannot be applied to this PCM format.",
+                format
+            )
+        }
+        processorConfigured = true
+    }
+
+    private fun prepareStreamTiming(format: Format, inputPresentationTimeUs: Long) {
+        var startTrimFrames = format.encoderDelay.coerceAtLeast(0)
+        if (seekStartDetectionPending) {
+            val mediaTimeUs = inputPresentationTimeUs - outputStreamOffsetUs
+            startTrimFrames = if (mediaTimeUs <= SEEK_START_TOLERANCE_US) {
+                format.encoderDelay.coerceAtLeast(0)
+            } else {
+                0
+            }
+            configureTrimmer(
+                format,
+                startTrimFrames,
+                format.encoderPadding.coerceAtLeast(0)
+            )
+            trimmingProcessor.flush()
+            seekStartDetectionPending = false
+        }
+
+        streamStartPresentationTimeUs = safeAdd(
+            safeAdd(inputPresentationTimeUs, outputStreamOffsetUs),
+            framesToDurationUs(startTrimFrames, format.sampleRate)
+        )
+        streamOutputFrames = 0L
+        streamStarted = true
+    }
+
+    private fun drainPendingConfiguration(): Boolean {
+        if (pendingConfiguration == null) return true
+
+        // Drain generated samples from the old stream before asking the
+        // processor to finish and discard its held encoder-padding tail.
+        if (!drainProcessorOutput()) return false
+
+        if (!pendingConfigurationEndQueued) {
+            trimmingProcessor.queueEndOfStream()
+            pendingConfigurationEndQueued = true
+        }
+        if (!drainProcessorOutput()) return false
+        if (!trimmingProcessor.isEnded()) return false
+
+        return activatePendingConfiguration()
+    }
+
+    private fun activatePendingConfiguration(): Boolean {
+        val next = pendingConfiguration ?: return true
+        val previous = activeConfiguration
+        val canReuseOutput = if (audioOutput != null && previous != null) {
+            audioOutput!!.canReuseAudioOutput(
+                previous.outputConfig,
+                next.formatConfig,
+                next.outputConfig
+            )
+        } else {
+            false
+        }
+
+        if (audioOutput != null && !canReuseOutput) {
+            if (hasPendingData()) return false
+            releaseOutput()
+        }
+
+        activeConfiguration = next
+        pendingConfiguration = null
+        pendingConfigurationEndQueued = false
+        trimmingProcessor.flush()
+        processorConfigured = true
+        resetStreamTiming()
+        endOfStreamRequested = false
+        endOfStreamHandled = false
+        return true
+    }
+
+    private fun drainProcessorOutput(): Boolean {
+        while (true) {
+            if (!outputBuffer.hasRemaining()) {
+                val nextOutput = trimmingProcessor.output
+                if (!nextOutput.hasRemaining()) return true
+
+                val configuration = activeConfiguration ?: return false
+                val bytesPerFrame = bytesPerFrame(configuration.format)
+                if (bytesPerFrame <= 0 || nextOutput.remaining() % bytesPerFrame != 0) {
+                    throw AudioSink.WriteException(
+                        AudioTrack.ERROR_BAD_VALUE,
+                        configuration.format,
+                        false
+                    )
+                }
+
+                outputBuffer = nextOutput
+                outputBufferFrames = nextOutput.remaining().toLong() / bytesPerFrame
+                outputBufferPresentationTimeUs = safeAdd(
+                    streamStartPresentationTimeUs,
+                    framesToDurationUs(streamOutputFrames, configuration.format.sampleRate)
+                )
+                if (outputMediaTimeBaseUs == C.TIME_UNSET) {
+                    outputMediaTimeBaseUs = outputBufferPresentationTimeUs
+                }
+            }
+
+            val output = ensureOutput()
+            val configuration = activeConfiguration
+                ?: throw AudioSink.WriteException(
+                    AudioTrack.ERROR_INVALID_OPERATION,
+                    EMPTY_FORMAT,
+                    false
+                )
+            lastFeedTimeMs = System.currentTimeMillis()
+
+            val fullyHandled = try {
+                output.write(outputBuffer, 1, outputBufferPresentationTimeUs)
+            } catch (failure: AudioOutput.WriteException) {
+                throw AudioSink.WriteException(
+                    failure.errorCode,
+                    configuration.format,
+                    failure.isRecoverable
+                )
+            }
+
+            if (!fullyHandled) return false
+
+            writtenFrames += outputBufferFrames
+            streamOutputFrames += outputBufferFrames
+            outputBuffer = AudioProcessor.EMPTY_BUFFER
+            outputBufferFrames = 0L
+            outputBufferPresentationTimeUs = C.TIME_UNSET
+        }
+    }
+
+    private fun ensureOutput(): AudioOutput {
+        audioOutput?.let { return it }
+        val configuration = activeConfiguration
+            ?: throw AudioSink.InitializationException(
+                "No PCM format has been configured.",
+                AudioTrack.STATE_UNINITIALIZED,
+                EMPTY_FORMAT,
+                false,
+                null
+            )
+
+        val output = try {
+            audioOutputProvider.getAudioOutput(configuration.outputConfig)
+        } catch (failure: AudioOutputProvider.InitializationException) {
+            throw AudioSink.InitializationException(
+                "Unable to initialize the PCM AudioOutput.",
+                AudioTrack.STATE_UNINITIALIZED,
+                configuration.format,
+                false,
+                failure
+            )
+        }
+
+        audioOutput = output
+        audioOutputConfig = configuration.outputConfig
+        output.addListener(outputListener)
+        output.setVolume(volume)
+        output.setPlaybackParameters(playbackParameters)
+        playerId?.let(output::setPlayerId)
+        output.setPreferredDevice(preferredDevice)
+        if (auxEffectInfo.effectId != AuxEffectInfo.NO_AUX_EFFECT_ID) {
+            output.attachAuxEffect(auxEffectInfo.effectId)
+            output.setAuxEffectSendLevel(auxEffectInfo.sendLevel)
+        }
+        if (playWhenReady) output.play()
+
+        audioSinkListener?.onAudioTrackInitialized(
+            AudioSink.AudioTrackConfig(
+                configuration.outputConfig.encoding,
+                configuration.outputConfig.sampleRate,
+                configuration.outputConfig.channelMask,
+                configuration.outputConfig.isTunneling,
+                configuration.outputConfig.isOffload,
+                configuration.outputConfig.bufferSize
+            )
+        )
+        val sessionId = output.audioSessionId
+        if (sessionId != C.AUDIO_SESSION_ID_UNSET) {
+            audioSinkListener?.onAudioSessionIdChanged(sessionId)
+        }
+        return output
+    }
+
     private fun releaseOutput() {
         val output = audioOutput ?: return
         output.removeListener(outputListener)
-        val outputConfig = audioOutputConfig
+        val config = audioOutputConfig
         output.release()
-        if (outputConfig != null) {
+        if (config != null) {
             audioSinkListener?.onAudioTrackReleased(
                 AudioSink.AudioTrackConfig(
-                    outputConfig.encoding,
-                    outputConfig.sampleRate,
-                    outputConfig.channelMask,
-                    outputConfig.isTunneling,
-                    outputConfig.isOffload,
-                    outputConfig.bufferSize
+                    config.encoding,
+                    config.sampleRate,
+                    config.channelMask,
+                    config.isTunneling,
+                    config.isOffload,
+                    config.bufferSize
                 )
             )
         }
         audioOutput = null
         audioOutputConfig = null
+        writtenFrames = 0L
+        outputMediaTimeBaseUs = C.TIME_UNSET
     }
 
-    private fun resetStreamState() {
-        activeInputBuffer = null
-        activeInputPresentationTimeUs = C.TIME_UNSET
-        activeInputFrameCount = 0L
-        lastInputEndTimeUs = C.TIME_UNSET
-        writtenDurationUs = 0L
-        lastFeedTimeMs = 0L
-        endOfStream = false
-        discontinuityPending = false
+    private fun validateExactOutputFormat(
+        format: Format,
+        outputConfig: AudioOutputProvider.OutputConfig
+    ) {
+        if (outputConfig.isOffload ||
+            outputConfig.isTunneling ||
+            outputConfig.sampleRate != format.sampleRate ||
+            outputConfig.encoding != format.pcmEncoding ||
+            Integer.bitCount(outputConfig.channelMask) != format.channelCount
+        ) {
+            throw AudioSink.ConfigurationException(
+                "Output configuration would require a mode or PCM format different from decoded input.",
+                format
+            )
+        }
     }
+
+    private fun audioOutputConfigMatches(
+        format: Format,
+        outputConfig: AudioOutputProvider.OutputConfig
+    ): Boolean =
+        !outputConfig.isOffload &&
+            !outputConfig.isTunneling &&
+            outputConfig.sampleRate == format.sampleRate &&
+            outputConfig.encoding == format.pcmEncoding &&
+            Integer.bitCount(outputConfig.channelMask) == format.channelCount
 
     private fun isDirectPcmFormat(format: Format): Boolean =
         !tunnelingEnabled &&
@@ -508,6 +843,15 @@ class SamplePreservingPcmAudioSink(
         runCatching { Util.getPcmFrameSize(format.pcmEncoding, format.channelCount) }
             .getOrDefault(0)
 
+    private fun framesToDurationUs(frames: Long, sampleRate: Int): Long =
+        if (sampleRate <= 0) 0L else frames * C.MICROS_PER_SECOND / sampleRate
+
+    private fun resetStreamTiming() {
+        streamStarted = false
+        streamStartPresentationTimeUs = C.TIME_UNSET
+        streamOutputFrames = 0L
+    }
+
     private fun safeAdd(left: Long, right: Long): Long = when {
         right > 0 && left > Long.MAX_VALUE - right -> Long.MAX_VALUE
         right < 0 && left < Long.MIN_VALUE - right -> Long.MIN_VALUE
@@ -515,6 +859,8 @@ class SamplePreservingPcmAudioSink(
     }
 
     companion object {
-        private const val DISCONTINUITY_TOLERANCE_US = 2_000L
+        private const val MAX_TRIM_BUFFER_BYTES = 16L * 1024L * 1024L
+        private const val SEEK_START_TOLERANCE_US = 2_000L
+        private val EMPTY_FORMAT = Format.Builder().build()
     }
 }
