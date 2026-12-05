@@ -143,7 +143,10 @@ class SamplePreservingPcmAudioSink(
         getFormatSupport(format) != AudioSink.SINK_FORMAT_UNSUPPORTED
 
     override fun getFormatSupport(format: Format): Int {
-        if (tunnelingEnabled || !isDirectPcmFormat(format)) {
+        if (tunnelingEnabled ||
+            !isDirectPcmFormat(format) ||
+            expectedOutputChannelMask(format) == null
+        ) {
             return AudioSink.SINK_FORMAT_UNSUPPORTED
         }
         return runCatching {
@@ -181,10 +184,20 @@ class SamplePreservingPcmAudioSink(
             )
         }
 
-        val endTrimBytes = format.encoderPadding.coerceAtLeast(0).toLong() * bytesPerFrame(format)
-        if (endTrimBytes > MAX_TRIM_BUFFER_BYTES) {
+        val bytesPerFrame = bytesPerFrame(format).toLong()
+        val startTrimBytes = format.encoderDelay.coerceAtLeast(0).toLong() * bytesPerFrame
+        val endTrimBytes = format.encoderPadding.coerceAtLeast(0).toLong() * bytesPerFrame
+        if (startTrimBytes > MAX_TRIM_BUFFER_BYTES ||
+            endTrimBytes > MAX_TRIM_BUFFER_BYTES
+        ) {
             throw AudioSink.ConfigurationException(
-                "Encoder padding metadata exceeds the safe trim-buffer limit.",
+                "Encoder delay/padding metadata exceeds the safe trim-buffer limit.",
+                format
+            )
+        }
+        if (expectedOutputChannelMask(format) == null) {
+            throw AudioSink.ConfigurationException(
+                "A known source channel layout is required for multichannel PCM output.",
                 format
             )
         }
@@ -853,11 +866,13 @@ class SamplePreservingPcmAudioSink(
         format: Format,
         outputConfig: AudioOutputProvider.OutputConfig
     ) {
+        val expectedChannelMask = expectedOutputChannelMask(format)
         if (outputConfig.isOffload ||
             outputConfig.isTunneling ||
             outputConfig.sampleRate != format.sampleRate ||
             outputConfig.encoding != format.pcmEncoding ||
-            Integer.bitCount(outputConfig.channelMask) != format.channelCount
+            expectedChannelMask == null ||
+            outputConfig.channelMask != expectedChannelMask
         ) {
             throw AudioSink.ConfigurationException(
                 "Output configuration would require a mode or PCM format different from decoded input.",
@@ -874,7 +889,7 @@ class SamplePreservingPcmAudioSink(
             !outputConfig.isTunneling &&
             outputConfig.sampleRate == format.sampleRate &&
             outputConfig.encoding == format.pcmEncoding &&
-            Integer.bitCount(outputConfig.channelMask) == format.channelCount
+            outputConfig.channelMask == expectedOutputChannelMask(format)
 
     private fun isDirectPcmFormat(format: Format): Boolean =
         !tunnelingEnabled &&
@@ -882,6 +897,21 @@ class SamplePreservingPcmAudioSink(
             Util.isEncodingLinearPcm(format.pcmEncoding) &&
             format.sampleRate > 0 &&
             format.channelCount > 0
+
+    /**
+     * Without a source channel mask, mono/stereo have conventional layouts.
+     * For more channels, inventing a channel order would silently remap audio.
+     */
+    private fun expectedOutputChannelMask(format: Format): Int? =
+        if (format.channelMask != Format.NO_VALUE) {
+            format.channelMask
+        } else {
+            when (format.channelCount) {
+                1 -> AudioFormat.CHANNEL_OUT_MONO
+                2 -> AudioFormat.CHANNEL_OUT_STEREO
+                else -> null
+            }
+        }
 
     private fun bytesPerFrame(format: Format): Int =
         runCatching { Util.getPcmFrameSize(format.pcmEncoding, format.channelCount) }
