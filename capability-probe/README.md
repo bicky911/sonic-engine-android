@@ -69,6 +69,10 @@ The app requests no Internet, storage, microphone, or media-library permission. 
 
 ## CI and validation
 
-GitHub Actions run #72 completed successfully on 2026-12-05. It passed the descriptor parser/formatter unit tests and debug APK assembly. Earlier run #51 also validated the original framework-only probe.
+GitHub Actions run #96 completed successfully on 2026-12-05 against the current PR head. It passed the complete unit-test task and debug APK assembly, including the USB permission PendingIntent flag tests. Earlier runs #51, #67 and #72 validated earlier milestones.
 
-CI success validates compilation and unit tests only. The USB Host permission flow and raw descriptor access have not yet been exercised on the physical S25 Ultra. A real-device report is still required.
+The run #96 APK artifact contains `app-debug.apk`.
+- Artifact ZIP SHA-256: `b2054a224217d32b40dd338858d844e8416880c5d8bb98250c7e3bbd3b3f4f51`
+- APK SHA-256: `4bd3e09e9560b13b16ab2f8d7139d8ee94be1d64848ca28f42b16285d10d3af8`
+
+CI success validates compilation and unit tests only. The USB Host permission prompt and descriptor read still need a physical S25 Ultra test.
