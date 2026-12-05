@@ -45,6 +45,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.MediaItem
@@ -82,9 +83,9 @@ fun SonicPlayerTheme(content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = colors, content = content)
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 private const val MAX_TEST_VOLUME = 0.5f
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SonicHomeScreen(
     tracks: List<LocalAudioTrack>,
@@ -126,7 +127,11 @@ fun SonicHomeScreen(
         currentMediaId = controller?.currentMediaItem?.mediaId
         isPlaying = controller?.isPlaying == true
         durationMs = controller?.duration?.takeIf { it > 0L } ?: 0L
-        volume = controller?.volume ?: volume
+        val observedVolume = controller?.volume ?: volume
+        volume = observedVolume.coerceIn(0f, MAX_TEST_VOLUME)
+        if (controller != null && controller.volume != volume) {
+            controller.volume = volume
+        }
         AudioDiagnosticsStore.recordPlayerVolume(volume)
         if (!isSeeking) {
             positionMs = controller?.currentPosition?.coerceAtLeast(0L) ?: 0L
