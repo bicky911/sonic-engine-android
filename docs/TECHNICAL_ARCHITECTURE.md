@@ -1,103 +1,154 @@
 # Technical Architecture
 
-**Status:** Proposed modular architecture. Android platform USB output and custom direct USB are separate backends. A third-party player has reported direct UAC1 playback on the S25 Ultra with one DAC; Sonic's own implementation remains untested.
+**Status:** Hardware-independent architecture contract. The current player uses Android-managed output; direct USB and bit-perfect paths remain separate, optional and evidence-gated.
 
-## 1. Platform strategy
-- Kotlin for Android application, lifecycle, MediaSession, storage, USB permission flow, and platform audio integration.
-- Jetpack Compose for presentation, subject to accessibility and performance checks.
-- Native C++ only where a verified transport/DSP requirement justifies it, behind a narrow JNI boundary.
-- Gradle, Android Gradle Plugin, Kotlin, Android SDK; NDK/CMake only for native modules.
-- Initial native ABI: arm64-v8a.
+## 1. Product-level rules
 
-Do not introduce native code by default. Test Android's preferred USB mixer attributes before committing to a custom native transport.
+1. The product is not defined by one phone or DAC. The S25 Ultra and supplied UAC1 DAC are reference fixtures only. No model-specific rate, format, endpoint, interface number or VID/PID may become a product-wide assumption.
+2. Discover, negotiate, verify, then expose. Capabilities come from OS routes, descriptors, backend behavior and measured tests—not marketing names or guessed compatibility lists.
+3. Separate audio policy from transport. The player, PCM engine, output planner, Android framework backend and native USB transports have explicit boundaries.
+4. No silent fidelity changes. Resampling, sample-format conversion, channel mapping, software volume, DSP and fallback are explicit operations visible in the signal path.
+5. A fallback must be honest. It must not silently preserve a bit-perfect state after changing backend or signal path.
+6. UAC revisions are versioned protocol profiles. A newly published revision is not automatically supported.
 
-## 2. Output backends
+“Future-proof” means new formats, class revisions, clocks, USB speeds and output backends can be added without redesigning the playback core. It does not mean every future phone or DAC can be guaranteed to work.
 
-### A. Android USB audio backend — first path to test
-Use Android's audio framework with `AudioManager` and `AudioTrack`. On API 34+, query `getSupportedMixerAttributes()` for the connected USB output and request an exact supported configuration with `setPreferredMixerAttributes()`. Use the matching `AudioAttributes.USAGE_MEDIA` and `AudioFormat`.
+## 2. Platform strategy
 
-- Support normal/default mixer behavior.
-- Expose a bit-perfect mode only when `BIT_PERFECT` is actually returned as supported by the target's Audio HAL.
-- Check the API result and preferred-mixer state; handle route changes and clearing preferences.
-- Treat API acceptance as configuration evidence, not proof of sample identity at the DAC.
-- The HAL's bit-perfect implementation is optional and vendor-dependent.
+- Kotlin owns Android lifecycle, MediaSession, storage, permissions, route observation, capability discovery, output planning and user-facing state.
+- Jetpack Compose owns presentation only; screens do not own audio devices, native handles, USB interfaces or streaming buffers.
+- A platform-neutral playback core owns source timing, queue coordination, decoder output, PCM buffer contracts and processing state.
+- Native C/C++ is isolated behind a narrow JNI boundary and introduced only for a demonstrated capability that supported Android APIs cannot provide adequately.
+- Native dependencies are pinned, license-reviewed, security-reviewed and built reproducibly for every shipped ABI.
+- Android API 26 remains the minimum for basic local playback. Advanced features have separate API/device requirements; minSdk is not a promise of every backend.
 
-### B. Native direct USB backend — conditional research path
-The public Android `UsbRequest` API supports bulk and interrupt transfers, not isochronous streaming. A native path may be possible by obtaining USB permission through `UsbManager`, opening the device, and passing `UsbDeviceConnection.getFileDescriptor()` to native code. libusb documents this Android pattern with `libusb_wrap_sys_device()`, but warns it is not guaranteed across Android versions.
+## 3. Audio engine layers
 
-Do not treat the presence of libusb isochronous APIs as proof they work on every Android kernel/firmware. A supplied third-party report now provides positive reference-device evidence on the S25 Ultra + one UAC1 DAC: it claims successful interface claims and sustained synchronous isochronous playback with zero reported underruns in several sessions. This justifies a bounded Sonic implementation spike, but does not validate Sonic's own transport or broad compatibility.
+**Source resolver → demux/parser → decoder → canonical PCM buffers → optional DSP graph → output planner → backend session → physical output**
 
-For the reference UAC1 device, the reported topology is interface 1 alt 1 (stereo PCM24, 44.1/48 kHz, OUT 0x03, 288-byte max packet) and alt 2 (stereo PCM16, 44.1/48 kHz, OUT 0x03, 192-byte max packet). The endpoint is synchronous isochronous, not asynchronous-feedback. Its UAC1 class-specific endpoint descriptor advertises sampling-frequency control. The capture interface and HID interface are not playback modes.
+- **Source resolver:** user-granted local URIs, MediaStore, removable storage and later approved network sources. Resolves access without owning decoding.
+- **Demux/parser:** identifies containers/streams, validates untrusted media input and exposes timestamps/codec configuration.
+- **Decoder:** produces timestamped PCM frames and reports its actual output representation. Decoder selection is independent of output device.
+- **Canonical PCM contract:** represents encoding, valid bits, container/subframe bits, endianness, rate, channel layout, frame count and timestamps. Preserve integer sample values when possible; do not force all material through floating point.
+- **DSP graph:** optional nodes declare latency, format requirements and whether they change samples. A true bypass must bypass processing, not merely hide controls.
+- **Output planner:** compares source/decoder output, processing requirements, active device and backend capabilities, and user policy. Produces an explainable plan or a specific failure reason.
+- **Backend session:** owns resources for its active route and reports negotiated format, lifecycle, buffers, underruns, errors and route loss.
+- **Diagnostics:** privacy-safe technical state only. Do not log audio payloads, full local paths, serial numbers or media metadata by default.
 
-The native backend remains unapproved for general release until Sonic's own POC proves packet completion accounting, SOF-synchronous pacing, safe device controls, disconnect recovery, and system-audio hand-back. Direct interface takeover may conflict with Android's USB audio HAL and other system audio; account for that explicitly.
+Every boundary defines ownership, thread/dispatcher, queue depth, backpressure, cancellation, clock domain, timestamp interpretation, error propagation and cleanup.
 
-## 3. Modules
-- **App:** navigation, screens, settings, theme, accessibility, UI state. UI observes engine state and does not own audio resources.
-- **Playback service:** foreground service, MediaSession, audio focus, wake lock, notifications, media buttons, lifecycle recovery.
-- **Library/source:** MediaStore, Storage Access Framework grants, file resolver, metadata/artwork, playlists, CUE parsing, later network adapters.
-- **Decode:** codec/container detection, decoder selection, PCM frame output, format metadata, error reporting. Review every decoder's license, maintenance, ABI, and security.
-- **Playback coordinator:** queue, transitions, seek, gapless orchestration, buffering, cancellation, synchronization.
-- **DSP graph:** optional EQ, ReplayGain, balance, crossfeed, convolution, gain/headroom, and sample-rate conversion. Bypass must be demonstrable.
-- **Output planner:** choose between Android USB audio, native direct USB (only if enabled and verified), and other supported Android outputs. Compare requested format, decoder output, device capabilities, and backend capabilities. Produce explainable decisions and failures.
-- **Android USB adapter:** USB output device discovery, preferred mixer attributes, AudioTrack configuration and route observation.
-- **Native USB transport:** only after approval; descriptor parsing, interfaces/alternate settings, endpoints, clock capability model, isochronous transfers, buffers, disconnect recovery.
-- **Diagnostics:** privacy-safe logs, signal path, negotiated/requested formats, underruns, route changes, and verification level.
+## 4. Output backend contract
 
-## 4. Pipeline
-Source resolver → parser → decoder → PCM frame queue → optional DSP → output planner → selected backend → audio device.
+Each backend provides conceptual operations:
 
-Every boundary defines sample representation/endianness, rate, channel layout, valid bit depth, buffer ownership, threading, backpressure, underrun behavior, cancellation, and disconnect semantics. Conversions must be explicit and visible.
+1. **Discover/query:** report availability and capability evidence for the current route.
+2. **Negotiate:** return exact selected format, clock policy, buffering policy and conversions.
+3. **Open/start:** acquire route-specific resources after plan acceptance.
+4. **Write/submit:** consume owned PCM frames with bounded buffering and explicit completion/error reporting.
+5. **Observe:** expose route state, negotiated format, transfer statistics and device-control state.
+6. **Stop/close:** cancel pending work, quiesce callbacks, restore state where possible, release resources exactly once and report cleanup outcome.
 
-## 5. USB Audio capability model
-For the Android framework route, record:
-- USB `AudioDeviceInfo` identity and route state.
-- Supported `AudioMixerAttributes` returned by the device/HAL.
-- Format (encoding, rate, channel mask) and mixer behavior (`DEFAULT` or `BIT_PERFECT`).
-- Whether the preferred-attributes request was accepted and what state/callback was observed.
-- Whether the actual AudioTrack route matches the intended USB output.
+### A. Android shared/framework output
 
-For a native direct route, record:
-- VID/PID and complete descriptors.
-- UAC revision, interfaces and alternate settings.
-- Type I/II/III format descriptors, channel count, subframe size, resolution, and advertised discrete/continuous rates.
-- Feature Unit controls and terminal links.
-- Endpoint transfer type, packet capacity/interval, synchronization and usage types.
-- Clock sources, selectors, and explicit/implicit feedback topology where relevant.
-- Sampling-frequency control request and accepted device state.
-- Runtime transfer submission/completion/error counts, packet frame counts, underruns, disconnects, and recovery.
+Baseline for speakers, wired routes, Bluetooth and Android-recognized USB. It remains useful when no advanced USB feature is available.
 
-Never infer a device's capabilities from marketing text or another device's descriptors.
+### B. Android preferred USB mixer attributes
 
-## 6. Bit-perfect eligibility and reporting
-Eligibility is a conjunction, not a toggle. It requires evidence that:
-- Source is represented/decoded without lossy transformation.
-- Decoder output preserves intended sample values.
-- No DSP, ReplayGain, EQ, crossfeed, mixing, or sample-rate conversion modifies samples.
-- Software volume does not alter samples; hardware volume behavior is understood.
-- Output format negotiation matches intended stream representation.
-- Transport does not drop, duplicate, reorder, or alter samples.
-- Verification method is appropriate to the claim.
+On API 34+, query supported mixer attributes before requesting one. Use only configurations returned by the device/HAL. `BIT_PERFECT` is optional and vendor/HAL-dependent. Record separately: profile advertised, request accepted, preferred attributes read back, active route observed and sample-path verification.
 
-Expose distinct states:
-- **Android USB route active**
-- **Preferred format requested**
-- **Preferred format accepted / observed**
-- **Bit-perfect mode supported by HAL**
-- **Native direct USB active** (only after native POC is approved)
-- **Bit-perfect eligible**
-- **Bit-perfect verified** (requires independent evidence for the full signal path)
+A framework profile reported as `BIT_PERFECT` is framework evidence, not an independent measurement of samples at the physical DAC.
 
-Never use one state as a synonym for another. An accepted Android mixer setting is not itself independent bit-perfect verification.
+### C. Native direct USB
 
-## 7. DSD strategy
-Treat native DSD, DoP, and DSD-to-PCM as separate paths. Determine decoder licensing, framework/native transport representation, DAC support, and device support independently. Do not advertise native DSD until the complete chain is proven.
+Optional backend for tested device/OS combinations. Android USB permission/open-file-descriptor hand-off with libusb is a candidate, not a compatibility guarantee. Account for host permissions, interface ownership, kernel/driver conflicts, SELinux, OS changes, power management, detach, app lifecycle and system-audio coexistence.
 
-## 8. Security, coexistence, and privacy
-Request USB permission only when needed and explain why. Prefer the Android audio framework route because direct USB access can create security concerns and interfere with playback from other apps, alarms, notifications, and ringtones. If a direct route is eventually implemented, define safe claim/release behavior and test system-audio coexistence.
+Android's public `UsbRequest` documents bulk and interrupt transfer support, not isochronous audio streaming. The native path must prove the required isochronous behavior on each declared target.
 
-Persist only required user-granted storage access. Validate file and metadata inputs. Keep network services opt-in and secure. Do not upload audio, filenames, metadata, or diagnostics by default. Keep signing keys and credentials out of Git.
+### D. Future backends
 
-## 9. Architecture decisions
-Record consequential choices in docs/DECISIONS.md with context, alternatives, evidence, decision, consequences, and revisit conditions. Unknowns remain open questions, not assumptions.
+Future Android APIs, licensed vendor interfaces or other local transports may be added behind the same contract. They must not leak vendor assumptions into the decoder, PCM model or UI.
 
-See docs/ANDROID_USB_AUDIO_RESEARCH.md for source links and the current research conclusion.
+## 5. Capability and negotiation model
+
+Capabilities are observed facts with provenance and confidence, not a single “DAC supported” boolean. Record as applicable:
+
+- Android API level, build family and observed OEM audio behavior.
+- Route type, connection identity and permission state; use session-scoped identity rather than a persistent USB address.
+- USB speed, configuration, interfaces, alternate settings and complete raw descriptors.
+- Audio class/subclass/protocol revision and descriptor parser revision.
+- Format type, encoding, channels/layout, subframe size, valid resolution and advertised rates/ranges.
+- Endpoint direction, transfer type, synchronization, usage, service interval and payload capacity.
+- Clock sources/domains, selectors/multipliers and explicit/implicit feedback topology.
+- Feature Unit controls and actual control-transfer support/read-back; descriptor bits alone do not prove controls work.
+- Backend support, negotiated format, transfer completion/error counts, underruns, route changes and recovery outcome.
+- Evidence source: Android API, descriptor, control response, runtime observation, fixture or physical test.
+
+Distinguish **advertised**, **requested**, **accepted**, **observed active** and **independently tested**. Never infer a maximum rate or bit depth from one endpoint's maximum packet size.
+
+### Format policy
+
+- Model PCM encoding and container representation separately. Packed 24-bit and 24-valid-bits-in-32-bit are not interchangeable wire formats.
+- Support integer PCM widths and floating-point representations only when decoder and backend support the exact representation.
+- Preserve channel layout explicitly; do not assume stereo.
+- Accept exact rates/ranges a device advertises and the backend proves it can sustain. Do not hard-code a global maximum rate.
+- Treat native DSD, DoP and DSD-to-PCM as separate paths, not implied by PCM support.
+
+## 6. USB Audio Class strategy
+
+Keep a versioned protocol layer separate from the isochronous transfer engine:
+
+- **UAC1:** first reference profile, including AudioControl/AudioStreaming descriptors, sampling-frequency controls, Feature Units and endpoint modes.
+- **UAC2:** add clock-source/domain model, clock selection/frequency control, richer format/topology descriptors and feedback behavior after fixture-driven parser work and physical testing.
+- **UAC3:** review its specification and real device topology; do not assume it is a descriptor-compatible UAC2 variant.
+- **UAC4:** USB-IF published Audio Device Class Release 4.0 on 2026-12-01. Review full specification/errata; do not claim support until real devices are tested.
+
+The transport model must accommodate synchronous, adaptive and asynchronous clocking, explicit/implicit feedback, service intervals and USB speeds. Do not assume every DAC uses a 1 ms full-speed schedule, no feedback endpoint or fixed interface/alternate-setting number.
+
+Parser modules are version-specific and fixture-tested. The transfer scheduler consumes a normalized stream/clock plan; it does not parse class descriptors.
+
+## 7. Clocking, buffering and transport correctness
+
+- Separate source/media clock, PCM production clock, USB service clock and device sample clock.
+- Represent clock domains and the mechanism that keeps them synchronized.
+- Use exact rational arithmetic or an equivalent drift-safe model for packet scheduling; floating-point accumulation is not acceptable for long-term sample accounting.
+- Asynchronous/feedback paths consume and validate feedback according to their profile. Synchronous/adaptive paths use their correct host/device clock relationship.
+- Handle full-speed, high-speed and future intervals without assuming a universal cadence or interpreting `wMaxPacketSize` without speed/transaction context.
+- Use bounded ring buffers and explicit watermarks. Detect underrun, overrun, late completion, malformed feedback, cancellation and clock drift separately.
+- No unbounded queue growth and no blocking UI/lifecycle thread on USB I/O.
+- Count completed packets and frames, not only successful API calls or bytes submitted.
+
+## 8. Device controls and coexistence
+
+Model software DSP/volume, Android system volume, UAC Feature Unit controls and vendor controls separately. Hardware volume downstream of the host PCM payload is not the same as software attenuation. Read current values where supported, verify accepted changes and restore prior state on stop/failure where safe.
+
+Do not assume a descriptor-advertised control is operable. Direct USB may take exclusive interface control and interfere with Android audio, other apps, alarms, notifications or accessibility audio. This is release-blocking, not a minor edge case.
+
+On disconnect, cancel submissions, quiesce callbacks, prevent use-after-free, release each interface once, close handles and re-enumerate only after Android reports a new device/session.
+
+## 9. Bit-perfect semantics and UI states
+
+“Bit-perfect” is an evidence claim, not an audio-quality preset:
+
+- **Format matched:** source and output format fields match. Says nothing about sample identity.
+- **Android HAL bit-perfect reported:** framework advertises and accepts a `BIT_PERFECT` profile. Framework evidence, not independent DAC verification.
+- **Bit-perfect eligible:** software path preserves decoded PCM values; no sample-changing DSP, software attenuation, remixing, resampling or lossy conversion is active; channel mapping/packing are exact; backend supports unchanged frames.
+- **USB transport verified:** independent tests confirm expected PCM frames/bytes at the tested transport boundary and validate completion/order. This does not prove the DAC's internal digital/analog behavior.
+- **DAC-side digital verification:** only with independent digital capture/loopback or an instrumented device.
+- **Not eligible / unknown:** show the reason or missing evidence.
+
+DSP, ReplayGain, software volume, rate/bit-depth conversion, channel remapping or an unverified backend transition recomputes eligibility. Hardware-side volume is reported separately because it may change output level without changing USB PCM payload; device implementation still needs validation.
+
+Never use one green badge to collapse API support, negotiated format, transport stability and sample identity.
+
+## 10. Testing and compatibility policy
+
+Compatibility is reported per feature and route:
+
+- Basic Android-managed playback: test API 26+ behavior, decoders, lifecycle and routes; publish only versions/devices actually tested.
+- Preferred mixer attributes: API 34+ and only when the target HAL reports a supported profile.
+- Native USB: record exact Android OEM/build, USB host/OTG path, DAC, UAC revision, stream mode and reconnect behavior.
+- Broad compatibility claims require multiple Android OEMs and DAC implementations, including different UAC revisions and clocking styles.
+- UAC4 requires specification/errata review and device fixtures before support claims.
+- Every supported mode needs parser fixtures, unit/integration tests, long-session tests, disconnect/reconnect tests and documented limitations.
+
+See [AUDIO_OUTPUT_ARCHITECTURE.md](AUDIO_OUTPUT_ARCHITECTURE.md), [PRODUCT_REQUIREMENTS.md](PRODUCT_REQUIREMENTS.md) and [ANDROID_USB_AUDIO_RESEARCH.md](ANDROID_USB_AUDIO_RESEARCH.md).
