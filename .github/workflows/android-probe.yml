@@ -1,16 +1,18 @@
-name: Android USB capability probe
+name: Android audio app verification
 
 on:
   push:
     branches:
       - feat/android-usb-capability-probe
+      - feat/player-foundation
   pull_request:
     branches:
       - main
+      - feat/android-usb-capability-probe
   workflow_dispatch:
 
 concurrency:
-  group: android-probe-${{ github.ref }}
+  group: android-audio-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -18,30 +20,48 @@ permissions:
 
 jobs:
   build:
-    name: Build and unit tests
+    name: Build audio apps and run unit tests
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
+
       - name: Set up JDK 17
         uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "17"
           cache: gradle
+
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
         with:
           packages: platform-tools
-      - name: Install Android 36 SDK
+
+      - name: Install stable Android 16 platform and Build Tools
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
-      - name: Run unit tests and assemble debug APK
+
+      - name: Run diagnostic app tests and assemble
         working-directory: capability-probe
         run: ./gradlew :app:testDebugUnitTest :app:assembleDebug
-      - name: Upload debug APK
+
+      - name: Run player tests and assemble when player module is present
+        if: hashFiles('capability-probe/player/build.gradle.kts') != ''
+        working-directory: capability-probe
+        run: ./gradlew :player:testDebugUnitTest :player:assembleDebug
+
+      - name: Upload Sonic Probe APK
         if: success()
         uses: actions/upload-artifact@v7
         with:
           name: sonic-probe-debug
           path: capability-probe/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+      - name: Upload Sonic Player APK
+        if: success() && hashFiles('capability-probe/player/build.gradle.kts') != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: sonic-player-debug
+          path: capability-probe/player/build/outputs/apk/debug/player-debug.apk
           if-no-files-found: error
