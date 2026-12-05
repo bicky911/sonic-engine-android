@@ -68,7 +68,7 @@ class AndroidPcmFormatMapperTest {
             AndroidPcmFormatDescriptor(
                 sampleRateHz = 48_000,
                 encoding = AudioFormat.ENCODING_PCM_16BIT,
-                channelMask = AudioFormat.CHANNEL_OUT_FRONT_LEFT,
+                channelMask = 0x00010000,
                 littleEndian = true
             )
         )
