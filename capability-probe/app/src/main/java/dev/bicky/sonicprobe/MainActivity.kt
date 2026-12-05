@@ -368,7 +368,7 @@ class MainActivity : Activity() {
 
         try {
             val permissionIntent = Intent(usbPermissionAction).setPackage(packageName)
-            val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            val flags = usbPermissionPendingIntentFlags(Build.VERSION.SDK_INT)
             val pendingIntent = PendingIntent.getBroadcast(this, device.deviceId, permissionIntent, flags)
             usbRepository.requestPermission(device, pendingIntent)
         } catch (error: RuntimeException) {
