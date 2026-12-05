@@ -40,6 +40,8 @@ The project is being developed for a broad Android audience. Basic local playbac
 - [x] Add a Media3 ExoPlayer playback service and MediaSession.
 - [x] Add first-pass play/pause, previous/next, seek, and selected-library queue controls.
 - [x] Add the initial Compose library and Now Playing interface.
+- [x] Add a pure UAC1 synchronous packet planner and unit tests for 44.1/48 kHz PCM16/PCM24 packet sizing.
+- [ ] Connect the packet planner to a native transport only after the native transfer lifecycle is implemented.
 - [ ] Build both Android modules and run unit tests in CI.
 - [ ] Verify playback, notification controls, focus changes, and background lifecycle on physical devices.
 - [ ] Add automatic media indexing and an actual folder browser.
