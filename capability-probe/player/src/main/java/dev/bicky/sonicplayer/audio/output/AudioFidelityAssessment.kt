@@ -22,6 +22,7 @@ enum class SampleProcessingOperation {
 }
 
 enum class SampleProcessingState { NOT_APPLIED, APPLIED, UNKNOWN }
+enum class ProcessingInventoryStatus { COMPLETE, INCOMPLETE, UNKNOWN }
 
 data class SampleProcessingStep(
     val operation: SampleProcessingOperation,
@@ -38,8 +39,15 @@ enum class FidelityVerificationStage {
     DAC_SIDE_DIGITAL_VERIFIED
 }
 
+enum class FidelityVerificationMethod {
+    ANDROID_HAL_REPORT,
+    USB_PAYLOAD_CAPTURE_AND_COMPARE,
+    DAC_DIGITAL_CAPTURE_AND_COMPARE
+}
+
 data class FidelityVerificationEvidence(
     val stage: FidelityVerificationStage,
+    val method: FidelityVerificationMethod,
     val evidence: CapabilityEvidence,
     val scope: String
 ) {
@@ -48,6 +56,9 @@ data class FidelityVerificationEvidence(
 
         when (stage) {
             FidelityVerificationStage.ANDROID_HAL_BIT_PERFECT_REPORTED -> {
+                require(method == FidelityVerificationMethod.ANDROID_HAL_REPORT) {
+                    "Android HAL reports must use the Android HAL report method."
+                }
                 require(evidence.source == CapabilityEvidenceSource.ANDROID_API) {
                     "An Android HAL report must cite Android API evidence."
                 }
@@ -56,28 +67,43 @@ data class FidelityVerificationEvidence(
                 }
             }
 
-            FidelityVerificationStage.USB_TRANSPORT_VERIFIED,
-            FidelityVerificationStage.DAC_SIDE_DIGITAL_VERIFIED -> {
-                require(evidence.source == CapabilityEvidenceSource.PHYSICAL_TEST) {
-                    "Transport and DAC-side verification require physical-test evidence."
+            FidelityVerificationStage.USB_TRANSPORT_VERIFIED -> {
+                require(method == FidelityVerificationMethod.USB_PAYLOAD_CAPTURE_AND_COMPARE) {
+                    "USB verification requires a payload capture-and-compare method."
                 }
-                require(evidence.level == CapabilityEvidenceLevel.PHYSICALLY_TESTED) {
-                    "Transport and DAC-side verification require physically tested evidence."
-                }
+                requirePhysicalTestEvidence()
             }
+
+            FidelityVerificationStage.DAC_SIDE_DIGITAL_VERIFIED -> {
+                require(method == FidelityVerificationMethod.DAC_DIGITAL_CAPTURE_AND_COMPARE) {
+                    "DAC-side verification requires a digital capture-and-compare method."
+                }
+                requirePhysicalTestEvidence()
+            }
+        }
+    }
+
+    private fun requirePhysicalTestEvidence() {
+        require(evidence.source == CapabilityEvidenceSource.PHYSICAL_TEST) {
+            "USB transport and DAC-side verification require physical-test evidence."
+        }
+        require(evidence.level == CapabilityEvidenceLevel.PHYSICALLY_TESTED) {
+            "USB transport and DAC-side verification require physically tested evidence."
         }
     }
 }
 
 /**
  * A point-in-time snapshot from decoded PCM to the selected output backend.
- * The model intentionally does not infer Android mixer behavior or physical
- * USB/DAC fidelity from matching format labels.
+ * COMPLETE means every operation in SampleProcessingOperation was inspected.
+ * The model does not infer Android mixer behavior or physical USB/DAC fidelity
+ * from matching format labels.
  */
 data class AudioSignalPathSnapshot(
     val decodedPcmFormat: PcmFormat?,
     val outputPlan: OutputPlan?,
     val processing: List<SampleProcessingStep> = emptyList(),
+    val processingInventory: ProcessingInventoryStatus = ProcessingInventoryStatus.UNKNOWN,
     val verificationEvidence: List<FidelityVerificationEvidence> = emptyList()
 ) {
     init {
@@ -86,6 +112,11 @@ data class AudioSignalPathSnapshot(
         }
         require(verificationEvidence.map { it.stage }.distinct().size == verificationEvidence.size) {
             "Each verification stage may appear only once in a snapshot."
+        }
+        if (processingInventory == ProcessingInventoryStatus.COMPLETE) {
+            require(processing.map { it.operation }.toSet() == SampleProcessingOperation.values().toSet()) {
+                "A complete processing inventory must explicitly include every known operation."
+            }
         }
     }
 }
@@ -149,11 +180,17 @@ object AudioFidelityAssessor {
             reasons += "Processing state is unknown: ${it.operation}."
         }
 
+        if (snapshot.processingInventory != ProcessingInventoryStatus.COMPLETE) {
+            reasons += "The processing inventory is ${snapshot.processingInventory}; uninspected stages cannot be assumed inactive."
+        }
+
         val eligibility = when {
             formatMatch == FidelityFormatMatch.MISMATCHED -> BitPerfectEligibility.NOT_ELIGIBLE
             formatMatch == FidelityFormatMatch.UNKNOWN -> BitPerfectEligibility.UNKNOWN
             applied.isNotEmpty() -> BitPerfectEligibility.NOT_ELIGIBLE
             unknown.isNotEmpty() -> BitPerfectEligibility.UNKNOWN
+            snapshot.processingInventory != ProcessingInventoryStatus.COMPLETE ->
+                BitPerfectEligibility.UNKNOWN
             plan == null -> BitPerfectEligibility.UNKNOWN
             plan.samplePathGuarantee != OutputSamplePathGuarantee.DIRECT_PCM_PAYLOAD_PRESERVING -> {
                 reasons += when (plan.samplePathGuarantee) {
