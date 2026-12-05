@@ -23,7 +23,7 @@ This roadmap is staged by technical risk. Later phases are not promised until ea
 ## Phase 1 — output capability proof-of-concept
 
 **Implementation design and task plan:** docs/superpowers/specs/2026-12-05-android-usb-capability-probe-design.md and docs/superpowers/plans/2026-12-05-android-usb-capability-probe.md.
-- [x] Create the minimal Android project, Gradle wrapper, and CI workflow (build still unverified).
+- [x] Create the minimal Android project, Gradle wrapper, and CI workflow.
 - [x] Implement Android output enumeration, USB classification, and capability reporting.
 - [x] Implement API 34+ mixer-profile query and display.
 - [x] Implement explicit preferred-profile request/read-back/cleanup controls (hardware behavior still unverified).
@@ -35,7 +35,8 @@ This roadmap is staged by technical risk. Later phases are not promised until ea
 - [ ] Record evidence and platform/native go-no-go decisions.
 - [x] Run the framework-probe build and unit tests in GitHub Actions (run #51, success; debug APK produced).
 - [x] Run parser and descriptor-report tests in GitHub Actions (runs #67 and #72, success).
-- [ ] Run the full USB Host integration build/tests on the latest branch head and install it on the physical S25 Ultra.
+- [x] Run the USB Host integration build and unit tests in GitHub Actions (run #96, success; APK artifact produced).
+- [ ] Install the run #96 APK and exercise the USB permission prompt and descriptor read on the physical S25 Ultra.
 
 **Exit:** repeatable proof of the supported output route(s), or a documented limitation/no-go.
 
@@ -88,4 +89,4 @@ This roadmap is staged by technical risk. Later phases are not promised until ea
 
 **Exit:** release candidate meets documented criteria; no unsupported audio claims.
 
-**Capability probe CI evidence:** The original framework probe passed run #51; the descriptor parser and formatter passed runs #67 and #72. Android framework capability results have been collected from the physical S25 Ultra, but the new USB Host permission/descriptor integration still requires a physical-device run. No active stream or bit-perfect sample verification has been performed.
+**Capability probe CI evidence:** The original framework probe passed run #51; the parser/formatter checkpoints passed runs #67 and #72; the full USB Host integration, including the mutable USB permission PendingIntent tests, passed run #96 on 2026-12-05. The USB Host flow still requires a physical-device run. No active stream or bit-perfect sample verification has been performed.
