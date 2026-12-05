@@ -1,7 +1,10 @@
 package dev.bicky.sonicplayer.playback
 
+import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import android.os.Handler
+import android.os.Looper
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
@@ -15,14 +18,20 @@ class PlaybackService : MediaSessionService() {
     private var player: ExoPlayer? = null
     private var mediaSession: MediaSession? = null
     private var preferredUsbDeviceId: Int? = null
+    private var audioManager: AudioManager? = null
+    private var audioDeviceCallback: AudioDeviceCallback? = null
+
+    private val audioDeviceCallbackHandler = Handler(Looper.getMainLooper())
 
     override fun onCreate() {
         super.onCreate()
 
-        val audioManager = requireNotNull(getSystemService(AudioManager::class.java)) {
+        val manager = requireNotNull(getSystemService(AudioManager::class.java)) {
             "AudioManager is unavailable."
         }
-        val preferredUsbDevice = findPreferredUsbOutput(audioManager)
+        audioManager = manager
+
+        val preferredUsbDevice = findPreferredUsbOutput(manager)
         preferredUsbDeviceId = preferredUsbDevice?.id
 
         val outputProvider = AndroidPreferredMixerMedia3OutputProvider(this) {
@@ -45,18 +54,55 @@ class PlaybackService : MediaSessionService() {
 
         player = exoPlayer
         mediaSession = MediaSession.Builder(this, exoPlayer).build()
+        registerUsbDeviceMonitoring(manager)
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? =
         mediaSession
 
     override fun onDestroy() {
+        audioDeviceCallback?.let { callback ->
+            audioManager?.unregisterAudioDeviceCallback(callback)
+        }
+        audioDeviceCallback = null
+
         mediaSession?.release()
         player?.release()
         mediaSession = null
         player = null
         preferredUsbDeviceId = null
+        audioManager = null
         super.onDestroy()
+    }
+
+    private fun registerUsbDeviceMonitoring(manager: AudioManager) {
+        val callback = object : AudioDeviceCallback() {
+            override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) {
+                refreshPreferredUsbOutput(manager)
+            }
+
+            override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) {
+                refreshPreferredUsbOutput(manager)
+            }
+        }
+        audioDeviceCallback = callback
+        manager.registerAudioDeviceCallback(callback, audioDeviceCallbackHandler)
+
+        // Re-read after registering to close the small race between initial
+        // discovery and callback registration.
+        refreshPreferredUsbOutput(manager)
+    }
+
+    private fun refreshPreferredUsbOutput(manager: AudioManager) {
+        val preferredUsbDevice = findPreferredUsbOutput(manager)
+        val nextId = preferredUsbDevice?.id
+        if (nextId == preferredUsbDeviceId) return
+
+        preferredUsbDeviceId = nextId
+        // The custom AudioSink rebuilds its AudioOutput configuration when the
+        // preferred device changes, so a new DAC receives its own mixer-profile
+        // request instead of inheriting the old device's preference lease.
+        player?.setPreferredAudioDevice(preferredUsbDevice)
     }
 
     private fun findPreferredUsbOutput(audioManager: AudioManager): AudioDeviceInfo? =
