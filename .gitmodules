@@ -1,0 +1,3 @@
+[submodule "capability-probe/player/src/main/cpp/third_party/libusb"]
+	path = capability-probe/player/src/main/cpp/third_party/libusb
+	url = https://github.com/libusb/libusb.git
