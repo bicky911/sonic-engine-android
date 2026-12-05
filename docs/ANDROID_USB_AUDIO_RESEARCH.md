@@ -141,3 +141,71 @@ Sources:
 - **Measured limitation:** the current S25 Ultra report exposed only `DEFAULT` preferred-mixer profiles for the tested cheap USB audio device; no `BIT_PERFECT` profile was returned.
 - **Conditional research:** native direct USB remains technically plausible but unproven; do not assume libusb solves Android isochronous streaming.
 - **No claim:** there is still no demonstrated active stream, direct USB playback, or bit-perfect sample identity on this phone.
+
+
+### 6. Real UAC1 DAC and direct-USB playback report (2026-12-05)
+
+The user supplied a raw descriptor dump plus `usbaudio.log` and `app.log` from TrueSample Player 1.1.0, running on the Galaxy S25 Ultra (SM-S938B, Android 17 / API 37). This is a different, identified USB audio device from the earlier generic baseline dongle.
+
+**Device identity and class topology**
+
+- USB VID:PID: `0x3654:0x5678` (the report prints the same values without the `0x` prefix).
+- Device descriptor `bcdUSB = 0x0110` (USB 1.10); device revision `0x0110`.
+- AudioControl descriptor `bcdADC = 0x0100` (USB Audio Class 1.0 / UAC1).
+- One configuration, four interface numbers, 276 bytes of configuration descriptors.
+- Audio function association spans interfaces 0–2: interface 0 is AudioControl; interfaces 1 and 2 are AudioStreaming. Interface 3 is HID.
+- AudioControl Header reports two streaming interfaces (1 and 2).
+
+**Playback formats advertised by UAC1 Type I descriptors**
+
+| Interface / alternate | Channels | Subframe | Effective resolution | Discrete rates | OUT endpoint | Maximum packet |
+|---|---:|---:|---:|---|---|---:|
+| 1 / alt 1 | 2 | 3 bytes | 24-bit | 44,100 and 48,000 Hz | 0x03 | 288 bytes |
+| 1 / alt 2 | 2 | 2 bytes | 16-bit | 44,100 and 48,000 Hz | 0x03 | 192 bytes |
+
+Both playback endpoints have standard endpoint `bmAttributes = 0x0D`: isochronous transfer type, synchronous synchronization type, and data usage. Both use `bInterval = 1`. Their class-specific endpoint descriptor sets the sampling-frequency-control bit. There is no separate feedback endpoint in these playback alternate settings. Do not describe this as an asynchronous-feedback DAC; the descriptor identifies synchronous isochronous OUT endpoints.
+
+Interface 2 alt 1 is a distinct capture path: stereo Type I PCM, 16-bit in 2-byte subframes, 48,000 Hz, isochronous IN endpoint 0x83 with a 192-byte maximum packet. It is not a third playback mode. Interface 3 exposes HID interrupt IN endpoint 0x82, 8-byte packet, interval 1; its HID report descriptor has not yet been decoded, so the report must not be labelled as a confirmed volume-button interface.
+
+**Audio controls**
+
+- Playback Feature Unit 2 (source terminal 1) has master control bits `0x03`: UAC1 mute and volume controls. Its two channel-control entries are zero, so the descriptor advertises master rather than per-channel controls.
+- Feature Unit 5 (source terminal 4) advertises the same master controls on the capture path.
+- The playback log reads and restores DAC master-volume values. Reported values vary between `-69.0 dB`, `-1.0 dB`, and `+3.0 dB` during the test sessions. The player must keep hardware volume changes explicit, read back accepted values, and restore prior state on release/failure where possible.
+
+**Evidence of direct USB streaming on this exact phone/device combination**
+
+The third-party app log reports successful libusb claims of interfaces 0 and 1, UAC1 playback stream setup, and repeated streaming at 1,000 packets/second. It reports sessions including:
+
+- 44.1 kHz / 16-bit source to the 44.1 kHz / 16-bit alternate setting;
+- 44.1 kHz / 16-bit source to 48 kHz / 24-bit with resampling and conversion;
+- 44.1 kHz / 32-bit source to 44.1 kHz / 24-bit with bit-depth conversion;
+- 44.1 kHz / 32-bit source to 48 kHz / 24-bit with resampling and bit-depth conversion.
+
+The app reports frame totals such as 14,382,921, 7,767,333, and 8,755,232 frames with zero underruns and zero USB errors in those session summaries. It also reports device disconnects as `LIBUSB_ERROR_NO_DEVICE`, followed by later reopen/claim/stream sessions. This materially changes the feasibility assessment: **a third-party implementation has demonstrated sustained native/libusb isochronous streaming on this reported S25 Ultra + DAC + Android build combination.** It is no longer merely a theoretical native feasibility candidate for this one combination.
+
+This remains third-party test evidence, not a test of Sonic Player's own transport. It does not establish compatibility with every Android OEM, DAC, cable, hub, or firmware. Sonic must reproduce the behavior independently, including disconnect recovery and system-audio hand-back.
+
+**Bit-perfect label discrepancy — unresolved**
+
+The third-party `app.log` labels several 44.1 kHz / 16-bit source to 44.1 kHz / 16-bit output sessions as `bit-perfect`. The corresponding `usbaudio.log` streaming lines also say `dithered`, including those same-format sessions. If dither was actually applied to the PCM samples, the output is not bit-identical to the decoded source. The log may be reporting an enabled dither stage rather than dither actually applied, but the supplied evidence does not resolve that.
+
+Therefore, record these as **format-matched direct USB sessions reported as bit-perfect by the third-party app, with unresolved dither metadata**. Do not treat them as independent bit-perfect verification. The report includes no USB loopback capture, digital sample comparison, or other independent sample-identity measurement. EQ is reported OFF with zero active bands, which is necessary for an unprocessed path but is not sufficient proof by itself.
+
+**Disconnect and resource-lifecycle observations**
+
+- `LIBUSB_ERROR_NO_DEVICE` appears during endpoint resubmission and interface release after device removal; this is a real hot-unplug path our engine must handle without crash, stale queue resubmission, or false underrun reporting.
+- Some close sequences show a successful interface-1 release followed by `LIBUSB_ERROR_NOT_FOUND` on another release attempt. This may be duplicate-release bookkeeping and deserves review in our own transport lifecycle; the third-party log alone does not identify its root cause.
+- The app restores the DAC volume and reattaches Android's driver on normal hand-back. These operations need failure-safe cleanup, but no assumption should be made that every OEM permits the same hand-back behavior.
+
+**Effect on the project decision**
+
+- Upgrade direct USB from a speculative research item to an implementation track with a proven reference hardware profile.
+- Keep Android-managed playback as the universal fallback; direct USB must remain optional and device/route scoped.
+- Build a UAC1 descriptor model that parses AudioStreaming General, Type I PCM formats/rates, endpoint sync/usage, Feature Units, and terminal links. The Sonic Probe parser now has a regression fixture for this raw DAC descriptor.
+- Implement a bounded native engine first for UAC1 synchronous isochronous OUT, 16/24-bit stereo, 44.1/48 kHz, sampling-frequency control, and safe device-volume state handling. Do not generalize to UAC2 or asynchronous feedback until other device fixtures require it.
+- Resolve the dither/bit-perfect claim by tracing the actual PCM path and, if possible, comparing captured output samples before presenting a bit-perfect status.
+
+Specification references:
+- https://www.usb.org/sites/default/files/audio10.pdf (UAC1 AudioStreaming endpoint and class-specific descriptors)
+- https://www.usb.org/sites/default/files/frmts10.pdf (Type I format descriptors and discrete sample rates)
