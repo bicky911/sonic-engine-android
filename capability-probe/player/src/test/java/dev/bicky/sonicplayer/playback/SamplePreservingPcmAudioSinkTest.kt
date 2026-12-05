@@ -1,6 +1,7 @@
 package dev.bicky.sonicplayer.playback
 
 import android.media.AudioFormat
+import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
@@ -39,6 +40,25 @@ class SamplePreservingPcmAudioSinkTest {
         assertArrayEquals(stereoFrameBytes(startFrame = 1, frameCount = 5), output.bytes())
         assertEquals(listOf(FIRST_PTS_US + 1_000L, FIRST_PTS_US + 3_000L), output.writeTimestamps.distinct())
         assertTrue(output.stopped)
+    }
+
+    @Test
+    fun audioAttributeAndSessionChangesRebuildProviderOutputConfiguration() {
+        val output = RecordingAudioOutput()
+        val provider = RecordingOutputProvider(output)
+        val sink = SamplePreservingPcmAudioSink(provider)
+        sink.configure(AudioSink.AudioSinkConfig.Builder(pcmFormat(0, 0)).build())
+
+        val attributes = AudioAttributes.Builder()
+            .setUsage(C.USAGE_ALARM)
+            .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+            .build()
+        sink.setAudioAttributes(attributes)
+        sink.setAudioSessionId(1234)
+
+        val latestConfig = provider.requestedOutputConfigs.last()
+        assertEquals(attributes, latestConfig.audioAttributes)
+        assertEquals(1234, latestConfig.audioSessionId)
     }
 
     @Test
@@ -107,6 +127,8 @@ class SamplePreservingPcmAudioSinkTest {
     private class RecordingOutputProvider(
         private val output: RecordingAudioOutput
     ) : AudioOutputProvider {
+        val requestedOutputConfigs = mutableListOf<AudioOutputProvider.OutputConfig>()
+
         override fun getFormatSupport(
             formatConfig: AudioOutputProvider.FormatConfig
         ): AudioOutputProvider.FormatSupport =
@@ -122,7 +144,10 @@ class SamplePreservingPcmAudioSinkTest {
                 .setSampleRate(formatConfig.format.sampleRate)
                 .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO)
                 .setBufferSize(4096)
+                .setAudioAttributes(formatConfig.audioAttributes)
+                .setAudioSessionId(formatConfig.audioSessionId)
                 .build()
+                .also(requestedOutputConfigs::add)
 
         override fun getAudioOutput(
             config: AudioOutputProvider.OutputConfig
