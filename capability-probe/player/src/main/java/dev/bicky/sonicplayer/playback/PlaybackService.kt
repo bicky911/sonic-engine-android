@@ -99,9 +99,10 @@ class PlaybackService : MediaSessionService() {
         if (nextId == preferredUsbDeviceId) return
 
         preferredUsbDeviceId = nextId
-        // The custom AudioSink rebuilds its AudioOutput configuration when the
-        // preferred device changes, so a new DAC receives its own mixer-profile
-        // request instead of inheriting the old device's preference lease.
+        // The custom sink reroutes the existing AudioOutput without flushing
+        // queued PCM. The new device's mixer preference is not considered
+        // verified for this already-running output; that remains UNKNOWN until
+        // a new AudioOutput is created and its preference is observed.
         player?.setPreferredAudioDevice(preferredUsbDevice)
     }
 
