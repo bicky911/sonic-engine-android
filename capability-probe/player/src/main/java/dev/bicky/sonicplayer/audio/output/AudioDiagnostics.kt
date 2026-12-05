@@ -29,6 +29,7 @@ data class AudioDiagnosticsSnapshot(
     val activeRoute: String =
         "UNKNOWN — Media3 AudioOutput does not expose the AudioTrack routed-device value",
     val mixerPreference: String = "Not evaluated",
+    val appSoftwareVolume: Float = 0.08f,
     val processingInventory: String =
         "INCOMPLETE — downstream Android/HAL/USB/DAC processing is not fully inspectable"
 )
@@ -132,6 +133,10 @@ object AudioDiagnosticsStore {
         }
     }
 
+    fun recordPlayerVolume(volume: Float) {
+        update { it.copy(appSoftwareVolume = volume.coerceIn(0f, 0.5f)) }
+    }
+
     fun recordAudioOutputReleased() {
         update {
             it.copy(runtimeOutput = "AudioOutput released; no live output instance")
@@ -202,6 +207,7 @@ object AudioDiagnosticsFormatter {
         appendLine()
         appendLine("ANDROID MIXER")
         appendLine(snapshot.mixerPreference)
+        appendLine("App software gain: ${(snapshot.appSoftwareVolume * 100f).toInt()}% (temporary test limit 50%)")
         appendLine()
         appendLine("PROCESSING INVENTORY")
         appendLine(snapshot.processingInventory)
