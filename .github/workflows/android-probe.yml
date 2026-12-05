@@ -37,8 +37,8 @@ jobs:
         with:
           packages: platform-tools
 
-      - name: Install Android 37 preview platform and Build Tools
-        run: sdkmanager --channel=3 "platforms;android-37" && sdkmanager "build-tools;36.0.0"
+      - name: Install stable Android 16 platform and Build Tools
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
 
       - name: Run diagnostic app tests and assemble
         working-directory: capability-probe
